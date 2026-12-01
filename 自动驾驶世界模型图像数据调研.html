@@ -1,0 +1,585 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="从实车日志、普通视频或道路布局出发，比较世界模型怎样生成驾驶数据，并用于离线训练、在线闭环评测与后训练。">
+<title>用世界模型生成驾驶数据｜自动驾驶图像数据调研</title>
+<style>:root {
+  color-scheme: light;
+  --paper: #f8f8f4; --ink: #192d2a; --muted: #4d625c; --line: #cad4cb;
+  --green: #0e6251; --deep: #173b34; --slate: #2e5d73; --accent: #d3ac77;
+  --reading: 940px; --gutter: clamp(17px, 3vw, 44px);
+  --sans: "Inter", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+  --serif: "Source Han Serif SC", "Noto Serif CJK SC", "Songti SC", "SimSun", serif;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-padding-top: 74px; }
+body { margin: 0; color: var(--ink); background: var(--paper); font: 16px/1.8 var(--sans); -webkit-font-smoothing: antialiased; }
+h1, h2, h3, p, figure { margin: 0; }
+h1, h2, h3 { line-height: 1.35; text-wrap: pretty; }
+h1, h2 { font-family: var(--serif); }
+h2 { font-size: clamp(25px, 2.25vw, 35px); letter-spacing: -.025em; }
+h3 { font-size: clamp(18px, 1.55vw, 23px); letter-spacing: -.015em; }
+strong { color: #173e35; }
+a { color: var(--green); text-underline-offset: .18em; text-decoration-thickness: 1px; }
+a:hover { color: #864d26; }
+:focus-visible { outline: 2px solid #b87431; outline-offset: 3px; }
+[hidden] { display: none !important; }
+.reading { width: min(var(--reading), calc(100% - var(--gutter) - var(--gutter))); margin-inline: auto; }
+.sr, .skip:not(:focus) { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.skip:focus { position: fixed; top: 5px; left: 5px; z-index: 20; padding: 5px 12px; background: white; }
+.bar { position: sticky; top: 0; z-index: 8; background: #f8f8f4; border-bottom: 1px solid var(--line); }
+.bar-inner { min-height: 46px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.brand { font-size: 14px; font-weight: 750; letter-spacing: .025em; color: var(--deep); text-decoration: none; }
+.bar nav { display: flex; gap: clamp(15px, 3vw, 31px); }
+.bar nav a { font-size: 13px; color: var(--muted); text-decoration: none; }
+.bar nav a:hover, .brand:hover { text-decoration: underline; }
+.hero { background: #183c35; color: #f6f7ed; border-bottom: 4px solid var(--accent); }
+.hero-body { padding-block: clamp(24px, 3.1vw, 47px) clamp(25px, 3.5vw, 49px); }
+.dateline { color: #c5d7c8; display: flex; align-items: center; gap: 11px; font-size: 13px; letter-spacing: .06em; }
+.dateline span { color: #aec0a8; }
+.dateline time { color: #f1d9aa; font-family: "IBM Plex Mono", Consolas, monospace; }
+h1 { font-size: clamp(35px, 4.1vw, 58px); letter-spacing: -.035em; margin: 10px 0 12px; color: #fffef7; }
+.deck { color: #e1ece2; font-size: clamp(16px, 1.35vw, 19px); line-height: 1.75; }
+.overview { padding-top: clamp(29px, 3.2vw, 47px); }
+.overview h2 + p, .catalog-head h2 + p { margin-top: 12px; }
+.overview h3 { margin: 22px 0 6px; color: #23463b; }
+.overview p { font-size: clamp(16px, 1.08vw, 17px); }
+.read-on { font-size: .84em; font-weight: 600; white-space: normal; margin-left: .28em; }
+.catalog { margin-block: clamp(32px, 4vw, 58px) clamp(37px, 4.8vw, 64px); }
+.catalog-head { border-top: 2px solid var(--deep); padding-top: 20px; }
+.catalog-head p, .table-foot { color: var(--muted); font-size: 15px; line-height: 1.72; }
+.table-area {
+  --available: calc(100% - var(--gutter) - var(--gutter));
+  width: fit-content;
+  min-width: min(var(--reading), var(--available));
+  max-width: min(var(--available), 81rem);
+  margin: 19px auto 0;
+}
+.tools { contain: inline-size; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 17px; margin-bottom: 11px; }
+.tools label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.tools select, .tools input, .tools button { font: inherit; font-size: 13px; height: 33px; border: 1px solid #b5c5b9; background: #fff; color: #243c31; border-radius: 4px; padding: 4px 9px; }
+.tools select, .tools button { cursor: pointer; }
+.tools select { max-width: 100%; }
+.tools .search-label { margin-left: auto; }
+.tools input { width: 11rem; }
+.tools button { color: var(--green); }
+.tools output { display: inline-block; min-width: 6em; color: var(--muted); text-align: end; font: 13px/1.3 var(--sans); font-variant-numeric: tabular-nums; }
+.scroll-note { display: none; font-size: 12px; color: var(--muted); margin: 0 0 5px; }
+.table-scroll { position: relative; overflow: auto; max-height: min(75vh, 790px); border: 1px solid #b7c7bc; border-radius: 6px; background: #fff; }
+table { width: 100%; border-collapse: separate; border-spacing: 0; font: 14px/1.63 var(--sans); }
+@media screen {
+  #work-table { min-width: 60rem; table-layout: auto; }
+  #work-table :is(th, td) { padding: 10px 9px; }
+  #work-table thead th { text-wrap: balance; }
+  /* The two descriptive columns have the longest line lengths. */
+  #work-table tr > :nth-child(1) { max-width: 8rem; }
+  #work-table tr > :nth-child(2) { max-width: 7.25rem; }
+  #work-table tr > :nth-child(3) { max-width: 14rem; }
+  #work-table tr > :nth-child(4) { max-width: 13rem; }
+  #work-table tr > :nth-child(5) { max-width: 13.75rem; }
+  #work-table tr > :nth-child(6) { max-width: 8rem; }
+  #work-table tr > :nth-child(7) { max-width: 8.5rem; }
+  #work-table tr > :nth-child(8) { max-width: 8rem; }
+}
+th, td { text-align: left; vertical-align: top; padding: 12px clamp(8px,.85vw,18px); overflow-wrap: anywhere; border-right: 1px solid #dce4dc; border-bottom: 1px solid #d6dfd6; }
+thead th { background: #24473d; color: #fff; font-size: 13px; font-weight: 660; position: sticky; top: 0; z-index: 2; padding-block: 10px; }
+thead th:first-child { left: 0; z-index: 3; }
+tbody th { background: #eff3ec; position: sticky; z-index: 1; left: 0; font-weight: 720; }
+tbody th a { color: #174b3d; }
+tbody tr:nth-child(even) td { background: #f6f8f4; }
+tbody tr:last-child > * { border-bottom: none; }
+tr > :last-child { border-right: none; }
+.mark { display: block; margin: 0 0 6px; padding-left: 7px; border-left: 2px solid #7aa191; font-size: 12px; line-height: 1.48; color: #445c50; }
+.mark:last-child { margin-bottom: 0; }
+.mark b { display: block; color: #225842; font-size: 13px; }
+.mark.online { border-color: #87a7b5; color: #4b6069; }
+.mark.online b { color: #2a5669; }
+.venue { display: block; font-size: 12px; color: var(--muted); margin-top: 4px; }
+.links { display: flex; flex-wrap: wrap; column-gap: 8px; row-gap: 1px; margin-top: 5px; font-size: 12px; }
+.empty { padding: 15px; text-align: center; font-size: 14px; color: var(--muted); }
+.scene-source p + p { margin-top: .65em; }
+.scene-source strong { font-size: .88em; }
+.table-foot { margin-top: 13px; font-size: 14px; }
+.case-group { border-top: 2px solid var(--deep); padding-top: 22px; }
+.nv-intro { margin: 14px 0 0; }
+.case-group + .case-group { margin-top: 46px; }
+.case { margin-top: 25px; padding-top: 21px; border-top: 1px solid var(--line); }
+.case-kind { color: var(--green); font-size: 13px; font-weight: 700; line-height: 1.5; margin-bottom: 5px; }
+#cases-online .case-kind { color: var(--slate); }
+.case h3 { font-size: clamp(22px, 1.95vw, 30px); }
+.case > p:not(.case-kind), .case figure, .case details, .case .finding { margin-top: 13px; }
+.case > p:not(.case-kind) { font-size: clamp(16px, 1.08vw, 17px); }
+.case p > a { display: inline; margin-left: .28em; font-size: .85em; font-weight: 580; }
+.case figure { display: block; width: 100%; margin-inline: 0; }
+.case figure img, .case figure video { width: 100%; max-width: 100%; height: auto; display: block; }
+.case figure img { background: #fff; box-shadow: 0 0 0 1px #d5ded5; }
+.case figure video { background: #10251f; }
+figcaption { padding: 7px 0 0; font-size: 13px; line-height: 1.65; color: #506258; }
+figcaption strong { color: #395346; margin-right: .55em; }
+figcaption a { margin-left: .4em; }
+.finding { padding: 10px 14px; background: #eaf0e8; border-left: 3px solid #789b85; }
+.finding strong { display: block; font-size: .87em; margin-bottom: 1px; color: var(--green); }
+#cases-online .finding { background: #e9eff0; border-color: #84a7b0; }
+#cases-online .finding strong { color: var(--slate); }
+.more { border-block: 1px solid var(--line); padding: 7px 0 8px; }
+.more summary { color: var(--green); font-size: 14px; font-weight: 600; cursor: pointer; }
+.more[open] { padding-bottom: 13px; }
+.more[open] figure { margin-top: 11px; }
+.back { display: inline-block; margin: 27px 0 8px; font-size: 13px; font-weight: 600; }
+footer { margin-top: 32px; background: #edf0e9; border-top: 1px solid var(--line); }
+.foot-inner { padding-block: 18px 23px; display: flex; align-items: baseline; justify-content: space-between; gap: 24px; font-size: 13px; color: var(--muted); }
+.foot-inner a { flex: none; }
+@media (max-width: 65rem) { .scroll-note { display: block; } }
+@media screen and (max-width: 720px) {
+  html { scroll-padding-top: 61px; }
+  .bar-inner { min-height: 41px; } .bar nav { gap: 16px; }
+  .catalog .tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 12px; }
+  .tools label { display: grid; gap: 1px; font-size: 12px; }
+  .tools .search-label { margin-left: 0; }
+  .tools input, .tools select { width: 100%; min-width: 0; }
+  .tools output { grid-column: 2; justify-self: end; }
+  th,td { padding: 9px 8px; }
+  #work-table { font-size: 13px; }
+  #work-table :is(th, td) { padding: 9px 7px; }
+  .table-scroll { max-height: 73vh; }
+  .foot-inner { display: block; } .foot-inner a { display: inline-block; margin-top: 5px; }
+}
+@media print {
+  @page { size: A4 landscape; margin: 12mm; }
+  body { color: #111; background: white; font-size: 11pt; }
+  .reading, .table-area { width: 100%; }
+  .table-area { min-width: 0; max-width: none; }
+  .bar, .tools, .scroll-note, .back, .skip, .foot-inner a, .read-on { display: none !important; }
+  .hero { background: #fff; color: #111; border-bottom: 1pt solid #666; }
+  .hero h1, .hero p, .hero time { color: #111; }
+  .hero-body { padding: 0 0 6mm; }
+  .table-scroll { overflow: visible; max-height: none; border: 0; }
+  table { table-layout: fixed; font-size: 8pt; }
+  .c-name { width: 9%; } .c-mode { width: 8%; } .c-scene { width: 18%; } .c-input { width: 17%; } .c-use { width: 18%; }
+  .c-tech, .c-team, .c-access { width: 10%; }
+  th, td { padding: 2mm; }
+  thead th, tbody th { position: static; color: black; background: #e8e8e8; }
+  thead { display: table-header-group; }
+  tr, figure, .finding { break-inside: avoid; }
+  h2, h3, .case-kind { break-after: avoid; }
+  .case > p:not(.case-kind), .overview p { font-size: 11pt; }
+  .case figure { width: 100%; }
+}
+
+
+.matrix-section { margin-top: clamp(28px, 4vw, 47px); }
+.classification-matrix {
+  width: 100%; min-width: 0; margin-top: 13px; table-layout: fixed;
+  border-collapse: separate; border-spacing: 0; overflow: hidden;
+  border: 1px solid #aabcb1; border-radius: 6px; background: white;
+  font-size: clamp(14px, 1.12vw, 16px); line-height: 1.62;
+}
+.classification-matrix .matrix-axis { width: 15%; }
+.classification-matrix th, .classification-matrix td {
+  position: static; vertical-align: top; padding: clamp(10px, 1.55vw, 20px);
+  border-right: 1px solid #c5d2ca; border-bottom: 1px solid #c5d2ca;
+}
+.classification-matrix tr > :last-child { border-right: 0; }
+.classification-matrix tbody tr:last-child > * { border-bottom: 0; }
+.classification-matrix thead th { background: #25473c; color: white; font-size: 1em; }
+.classification-matrix thead th:first-child { vertical-align: middle; }
+.classification-matrix thead th:last-child { background: #2b5062; }
+.classification-matrix thead span { display: block; color: #e1ede6; margin-top: 3px; font-size: .84em; font-weight: 450; }
+.classification-matrix thead th:last-child span { color: #e1ecf0; }
+.classification-matrix tbody th { vertical-align: middle; background: #eef2ea; color: #274136; }
+.classification-matrix tbody tr > td:nth-child(2) { background: #f7faf5; }
+.classification-matrix tbody tr > td:nth-child(3) { background: #f3f7f8; }
+.classification-matrix td a { font-weight: 725; overflow-wrap: anywhere; }
+.classification-matrix td:last-child a { color: #24556a; }
+.classification-matrix td small { display: inline-block; margin-left: .5em; font-size: .8em; color: #54675c; }
+.classification-matrix td p { margin-top: 4px; }
+@media (max-width: 600px) {
+  .classification-matrix { font-size: 13px; }
+  .classification-matrix .matrix-axis { width: 4.6em; }
+  .classification-matrix th, .classification-matrix td { padding: 9px 6px; }
+  .classification-matrix td small { display: block; margin-left: 0; }
+}
+@media (max-width: 400px) {
+  .bar nav { gap: 8px; } .bar nav a { font-size: 12px; } .brand { font-size: 13px; }
+}
+@media print {
+  .classification-matrix { break-inside: avoid; font-size: 9.5pt; }
+  .classification-matrix th, .classification-matrix td { padding: 2.5mm; }
+  .classification-matrix thead th, .classification-matrix thead th:last-child { color: #15271f; background: #e7ede9; }
+  .classification-matrix thead th span, .classification-matrix thead th:last-child span { color: #35473d; }
+}
+.case .case-phase { margin: 1.35em 0 .5em; color: var(--green); font-size: 1.07em; }
+.case .case-steps { margin: .8em 0 1.05em; padding: 0; }
+.case-steps > div { display: grid; grid-template-columns: 7.5em minmax(0,1fr); column-gap: .65em; align-items: baseline; padding: .55em .65em; border-top: 1px solid #d9e2da; }
+.case-steps dt { font-weight: 700; color: var(--green); }
+.case-steps dd { margin: 0; }
+.case-steps > div:last-child { background: #eaf0e8; border-bottom: 1px solid #d9e2da; }
+#cases-online .case-steps > div:last-child { background: #e9eff0; }
+.case-steps .selection-type { font-weight: 650; }
+.case .case-materials { font-size: .92em; margin-top: .65em; }
+.case .case-materials b { margin-right: .55em; }
+@media(max-width: 640px){ .case-steps > div {display: block; padding: .55em .4em;} .case-steps dt {margin-bottom: .15em;} }
+@media print { .case-steps > div { break-inside: avoid; } }
+</style>
+</head>
+<body id="top">
+<a class="skip" href="#trends">跳至正文</a>
+<header class="bar">
+  <div class="reading bar-inner">
+    <a class="brand" href="#top">自动驾驶研究</a>
+    <nav aria-label="报告导航"><a href="#trends">趋势分析</a><a href="#classification">2×2 分类</a><a href="#catalog">工作总表</a><a href="#cases">案例</a></nav>
+  </div>
+</header>
+<main>
+  <header class="hero">
+    <div class="reading hero-body">
+      <p class="dateline">图像数据调研 <span aria-hidden="true">/</span> <time datetime="2026-12-01">2026.12.01</time></p>
+      <h1>用世界模型生成驾驶数据</h1>
+      <p class="deck">一段实车记录只留下司机实际走过的路线。团队可以用世界模型补出新位置的相机画面，配上可行走法，交给模型训练。也可以让驾驶模型在仿真里自己开，从它走到的位置不断生成新画面，检验它能否安全通过。</p>
+    </div>
+  </header>
+
+  <section class="reading overview" id="trends" aria-labelledby="trend-title">
+    <h2 id="trend-title">从一条实车记录，到多种可训练、可比较的走法</h2>
+    <p>公开工作里有两种用法。分界看<strong>本次驾驶中，当前策略的动作会不会改变它接下来收到的相机画面</strong>。先把样本做好，模型训练或评测时读取固定画面，属于<strong>离线造数、开环使用</strong>。模型在仿真里自己开，画面随新车位继续生成，属于<strong>在线闭环交互</strong>。两种用法都可以由团队预设场景，也可以由模型以往的失败决定优先跑哪里。</p>
+
+    <h3>离线造数正在从补画面扩展到补驾驶示范</h3>
+    <p>换天气，通常可以保留原来的道路和物体位置。换自车位置，原司机接下来走的路线就可能失效。要让规划器学会从新位置继续开，团队得把<strong>这个位置看到的画面和从这里出发的可行轨迹一起造出来</strong>。SimScale 按预设的驾驶扰动批量造这样的样本。Failure-Driven Data Flywheel 则先指定要学会的行为，再按模型在不同难度下的失败率调整下一批样本的数量。这里的失败影响下一轮造什么。每一轮给驾驶模型用于训练的画面和示范都已提前做好。 <a class="read-on" href="#simscale">SimScale</a> <a class="read-on" href="#flywheel">Flywheel</a></p>
+
+    <h3>闭环造数让同一个事件可以换种开法重跑</h3>
+    <p>原车在路口停车，就没有继续向前行驶时的相机记录。闭环环境执行驾驶模型的决定，再从它真正走到的位置生成下一组画面。同一事件可以从同一起点开几次，比较不同策略最终能否安全通过。团队既可以预设一批题目反复评测，也可以先找出模型容易失手的路段，改变周车走法，把每次试驾的经历存下来，随后根据动作和结果更新策略。 <a class="read-on" href="#waymo">Waymo World Model</a> <a class="read-on" href="#alpasim">AlpaSim</a> <a class="read-on" href="#worldengine">World Engine</a></p>
+
+    <h3>固定起点、只改一个条件，让同一场景的不同版本可比较</h3>
+    <p>离线时，保留同一辆遮挡车，分别生成“有行人出现”和“没有行人出现”的样本，才能同时检验模型会不会避让、会不会无故急刹。闭环时，在同一路段分别改变路面外观或周车行为，再让同一策略开一遍，才能判断它对哪种变化更敏感。<strong>控制变量让两次结果可以比较，失败反馈决定下一批数据的重点。</strong> 前者描述一组样本怎样设计，后者描述场景怎样选择。 <a class="read-on" href="#flywheel">Flywheel</a> <a class="read-on" href="#dreamstream">DreamStream</a></p>
+  </section>
+
+  <section id="classification" class="reading matrix-section" aria-labelledby="matrix-title">
+    <h2 id="matrix-title">2×2 分类矩阵</h2>
+    <table class="classification-matrix" aria-labelledby="matrix-title">
+      <colgroup><col class="matrix-axis"><col><col></colgroup>
+      <thead>
+        <tr>
+          <th scope="col">场景怎么选</th>
+          <th id="mx-off" scope="col">离线生成样本<span>模型使用预先做好的画面</span></th>
+          <th id="mx-on" scope="col">在线闭环交互<span>模型的动作改变后续画面</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th id="mx-preset" scope="row">团队预设</th>
+          <td headers="mx-preset mx-off"><a href="#simscale">SimScale</a><p>让自车偏离原路线，生成新位置的画面，配上可行轨迹，供规划器离线学习。</p></td>
+          <td headers="mx-preset mx-on"><a href="#dreamstream">DreamStream</a><p>在同一路段分别改变天气或周车行为，让同一策略重新开一遍，比较驾驶表现。</p></td>
+        </tr>
+        <tr>
+          <th id="mx-failure" scope="row">失败驱动</th>
+          <td headers="mx-failure mx-off"><a href="#flywheel">Failure-Driven Data Flywheel</a><small>离线阶段</small><p>哪种难度失败率高，下一轮就多造哪种。沿专家路线生成画面和轨迹，供 VLA 学习。</p></td>
+          <td headers="mx-failure mx-on"><a href="#worldengine">World Engine</a><p>挑出模型预测会碰撞或驶离道路的片段，重建后改变周车走法，让模型反复试驾，按行驶结果训练。</p></td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="catalog" aria-labelledby="catalog-title" class="catalog">
+    <div class="reading catalog-head">
+      <h2 id="catalog-title">代表工作总表</h2>
+      <p>每项工作只占一行，按论文或官方演示实际采用的环节标记。“预设或固定”包括预先规定的扰动、测试清单和沿用的场景池。“失败驱动”表示模型的表现直接决定选哪段路或多造哪类数据。同一工作有两种用法时，分行标明。</p>
+    </div>
+    <div class="table-area">
+      <form id="filters" class="tools" aria-label="筛选代表工作" autocomplete="off" hidden>
+        <label>交互方式<select id="mode"><option value="all">全部方式</option><option value="off">离线生成样本</option><option value="on">在线闭环交互</option></select></label>
+        <label>选景依据<select id="selection"><option value="all">全部依据</option><option value="p">预设或固定</option><option value="f">失败驱动</option></select></label>
+        <label>画面技术<select id="technology"><option value="all">全部技术</option><option value="gs">3DGS 重建／渲染</option><option value="vid">生成式视频</option><option value="neural">其他神经渲染</option><option value="traj">仅规划轨迹（对照）</option></select></label>
+        <label class="search-label">搜索<input type="search" id="query" placeholder="工作、团队或关键词"></label>
+        <button type="reset" id="reset" hidden>清除筛选</button><output id="row-count" aria-live="polite" for="mode selection technology query">共 34 项</output>
+      </form>
+      <p class="scroll-note">可在表内左右滑动查看其余栏目。</p>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="代表工作总表，可滚动">
+        <table id="work-table">
+          <caption class="sr">代表工作的交互方式、起始场景与选择依据、造数方法、下游用途、技术与开放情况</caption>
+          <colgroup><col class="c-name"><col class="c-mode"><col class="c-scene"><col class="c-input"><col class="c-use"><col class="c-tech"><col class="c-team"><col class="c-access"></colgroup>
+          <thead><tr><th scope="col">代表工作</th><th scope="col">交互方式与选景</th><th scope="col">起始场景与选择依据</th><th scope="col">怎样合成数据</th><th scope="col">生成后怎样使用</th><th scope="col">核心技术</th><th scope="col">团队、公开时间与发表</th><th scope="col">开放情况与来源</th></tr></thead>
+          <tbody><tr id="row-simscale" data-stages="off-p" data-tech="gs"><th scope="row"><a href="#simscale">SimScale</a></th><td><span class="mark offline"><b>离线</b>团队预设</span></td><td class="scene-source"><p><strong>团队驱动</strong>　取 NAVSIM 训练集对应的 nuPlan 实车路段。团队设定自车偏离司机原路线的位置，专门造偏离后恢复行驶的样本。</p></td><td>用 3DGS 重建街景，从偏移后的车位渲染多相机画面，再为这个位置计算可行的后续轨迹。</td><td>把合成画面和示范轨迹与实车数据混合，训练规划器处理偏离原路线后的状态。</td><td>3DGS 场景重建与新视角渲染</td><td>中科院自动化所、港大 OpenDriveLab、小米汽车<span class="venue">2025.11 预印本 · CVPR 2026 口头报告</span></td><td>代码、合成数据及规划器权重已发布。<span class="links"><a href="https://openaccess.thecvf.com/content/CVPR2026/html/Tian_SimScale_Learning_to_Drive_via_Real-World_Simulation_at_Scale_CVPR_2026_paper.html" target="_blank" rel="noopener noreferrer">论文 ↗</a><a href="https://opendrivelab.com/SimScale/" target="_blank" rel="noopener noreferrer">数据与权重 ↗</a></span></td></tr>
+<tr id="row-cosmos3-transfer" data-stages="off-p" data-tech="vid"><th scope="row"><a href="#nv-transfer">Cosmos3-Nano-Transfer-Auto</a></th><td><span class="mark offline"><b>离线</b>预设天气和光照</span></td><td class="scene-source"><p><strong>团队驱动</strong>　选定驾驶片段，保留道路布局和交通参与者的轨迹，由团队指定天气、光照或时段。</p></td><td>按同一场景布局和外观描述，生成多相机驾驶视频。</td><td>生成同一交通情形在不同天气、昼夜下的配对素材，供驾驶数据增强。官方展示了可控生成。</td><td>场景布局控制的多视角视频生成</td><td>英伟达（NVIDIA）<span class="venue">2026.11 · Cosmos 3 交互仿真技术报告</span></td><td>权重、推理框架及示例公开。训练数据含私有部分。<span class="links"><a href="https://huggingface.co/nvidia/Cosmos3-Nano-Transfer-Auto" target="_blank" rel="noopener noreferrer">权重与模型卡 ↗</a><a href="https://research.nvidia.com/labs/cosmos-lab/cosmos-simulation/" target="_blank" rel="noopener noreferrer">报告与演示 ↗</a></span></td></tr>
+<tr id="row-cosmos-drive" data-stages="off-p" data-tech="vid"><th scope="row"><a href="#nv-dataset">Cosmos-Drive-Dreams</a></th><td><span class="mark offline"><b>离线</b>团队预设</span></td><td class="scene-source"><p><strong>团队驱动</strong>　从带车道和车辆标注的路段，或 Nexar 行车记录仪拍下的道路起步。团队指定要补的雨天、雾天或夜间条件。</p></td><td>把道路和车辆布局投影到相机视角，按指定条件生成前视视频，再扩展成多相机视频。</td><td>用合成数据训练三维车道检测、物体检测和驾驶策略，分别在下游任务上检验收益。</td><td>地图与文字控制的多视角视频生成</td><td>英伟达（NVIDIA）<span class="venue">2025.06 · 技术报告</span></td><td>代码、模型及合成数据可获取。<span class="links"><a href="https://research.nvidia.com/labs/toronto-ai/cosmos_drive_dreams/" target="_blank" rel="noopener noreferrer">项目与报告 ↗</a><a href="https://huggingface.co/datasets/nvidia/PhysicalAI-Autonomous-Vehicle-Cosmos-Drive-Dreams" target="_blank" rel="noopener noreferrer">数据 ↗</a></span></td></tr>
+<tr id="row-wan" data-stages="off-p" data-tech="vid"><th scope="row"><a href="https://www.alibabacloud.com/en/campaign/ai-data-construction?_p_lc=1" target="_blank" rel="noopener noreferrer">Wan 3.0 驾驶视频编辑 ↗</a></th><td><span class="mark offline"><b>离线</b>团队预设</span></td><td class="scene-source"><p><strong>团队驱动</strong>　选一段已有的实拍行车视频，由使用者指定要改的情形，例如把晴天改成暴雨，或在原路段加入突发险情。</p></td><td>用文字描述编辑目标，以深度、分割图、高清地图或轨迹约束画面，生成同一次行车的不同版本。</td><td>供数据团队制作稀缺路况的视频素材。官方展示了编辑流程，未报告驾驶策略的训练成绩。</td><td>带场景约束的视频编辑</td><td>阿里云<span class="venue">企业应用方案 · 方案页未标发布日期</span></td><td>提供云端模型服务及使用说明。<span class="links"><a href="https://www.alibabacloud.com/en/campaign/ai-data-construction?_p_lc=1" target="_blank" rel="noopener noreferrer">驾驶方案 ↗</a><a href="https://www.alibabacloud.com/help/zh/model-studio/wan3-video-generation-guide" target="_blank" rel="noopener noreferrer">模型文档 ↗</a></span></td></tr>
+<tr id="row-geniedrive" data-stages="off-p" data-tech="vid"><th scope="row"><a href="#geniedrive">GenieDrive</a></th><td><span class="mark offline"><b>离线</b>预设走法与物体</span></td><td class="scene-source"><p><strong>团队驱动</strong>　从 nuScenes 有三维占用标注的路段起步，指定自车直行或转弯，或选定位置增删车辆。也可以使用 CARLA 给出的三维布局。</p></td><td>先生成道路和物体接下来各占哪块空间，再把逐帧布局投到不同相机，合成同步视频。</td><td>并排比较同一场景在不同走法、不同物体布局下的画面，检验改变的条件能否在各镜头一致呈现。</td><td>三维占用预测引导多视角视频生成</td><td>港大、华为诺亚方舟实验室、华中科技大学等<span class="venue">2025.12 预印本 · CVPR 2026</span></td><td>代码、两阶段权重及可直接推理的编辑样例已发布。<span class="links"><a href="https://openaccess.thecvf.com/content/CVPR2026/html/Yang_GenieDrive_Towards_Physics-Aware_Driving_World_Model_with_4D_Occupancy_Guided_CVPR_2026_paper.html" target="_blank" rel="noopener noreferrer">CVPR 论文 ↗</a><a href="https://github.com/Huster-YZY/GenieDrive" target="_blank" rel="noopener noreferrer">代码与样例 ↗</a><a href="https://huggingface.co/ANIYA673/GenieDrive" target="_blank" rel="noopener noreferrer">权重 ↗</a></span></td></tr>
+<tr id="row-dream4drive" data-stages="off-p" data-tech="vid"><th scope="row"><a href="#dream4drive">Dream4Drive</a></th><td><span class="mark offline"><b>离线</b>预设长尾物体</span></td><td class="scene-source"><p><strong>团队驱动</strong>　从 nuScenes 的真实多相机路段出发，团队选择要补的物体、放置位置和运动轨迹。下游实验选了 7 个场景、10 类物体。</p></td><td>把带尺寸和轨迹的三维物体放进实拍视频，让各相机里的物体位置、遮挡和标注相互对齐。</td><td>把 420 个合成关键帧样本加入 28,130 个真实训练样本。同样训练轮数下，三维检测 mAP 从 34.5 升至 36.1。</td><td>三维物体和深度等条件引导多视角视频编辑</td><td>北京大学、小米汽车、华中科技大学<span class="venue">2025.10 预印本 · ICLR 2026</span></td><td>论文、方法图和编辑演示公开。官方仓库仍将训练及推理代码列为待发布。<span class="links"><a href="https://openreview.net/forum?id=z3cFADf6zZ" target="_blank" rel="noopener noreferrer">ICLR 论文 ↗</a><a href="https://wm-research.github.io/Dream4Drive/" target="_blank" rel="noopener noreferrer">项目与演示 ↗</a><a href="https://github.com/wm-research/Dream4Drive" target="_blank" rel="noopener noreferrer">开放进度 ↗</a></span></td></tr>
+<tr id="row-m4world" data-stages="off-p" data-tech="vid"><th scope="row"><a href="https://arxiv.org/html/2607.14005v1#S9.SS2" target="_blank" rel="noopener noreferrer">M⁴World（M4World） ↗</a></th><td><span class="mark offline"><b>离线</b>预设稀有目标</span></td><td class="scene-source"><p><strong>团队驱动</strong>　美团团队要补足运送树木、树枝伸出车尾的货车样本。从少于 5 个真实示例出发，指定目标的位置和不同道路背景。</p></td><td>按三维布局合成环视视频和同步激光雷达。针对这类货车，另造了 500 段各 10 秒的视频。</td><td>把合成片段加入 5 万段真实片段训练 BEV 检测器。在含 99 个标注目标的专项测试中，这类货车的召回率从 1.0% 升至 69.7%。</td><td>布局控制的环视视频与激光雷达联合生成</td><td>美团、中科院自动化所、北京理工大学等<span class="venue">2026.07 · 预印本</span></td><td>论文公开了生成流程、检测实验及样例。<span class="links"><a href="https://arxiv.org/html/2607.14005v1#S9.SS2" target="_blank" rel="noopener noreferrer">论文与货车实验 ↗</a></span></td></tr>
+<tr id="row-scenecrafter" data-stages="off-p" data-tech="vid"><th scope="row"><a href="https://openaccess.thecvf.com/content/CVPR2025/html/Zhu_SceneCrafter_Controllable_Multi-View_Driving_Scene_Editing_CVPR_2025_paper.html" target="_blank" rel="noopener noreferrer">SceneCrafter ↗</a></th><td><span class="mark offline"><b>离线</b>预设局部或整段编辑</span></td><td class="scene-source"><p><strong>团队驱动</strong>　选带多相机画面和道路标注的实车片段。团队指定要增删的车辆，或指定整段改成夜间、雪天。</p></td><td>生成同一段路编辑前后的配对视频，分别控制物体位置和整体外观，再让一个编辑模型学习两种改动。</td><td>这些配对样本用来训练视频编辑器。论文检查增删目标是否准确，以及同一辆车在各镜头里能否对上。</td><td>地图和三维框约束的多视角视频编辑</td><td>Waymo、得克萨斯大学奥斯汀分校等<span class="venue">CVPR 2025</span></td><td>论文及编辑前后的视频公开。<span class="links"><a href="https://openaccess.thecvf.com/content/CVPR2025/html/Zhu_SceneCrafter_Controllable_Multi-View_Driving_Scene_Editing_CVPR_2025_paper.html" target="_blank" rel="noopener noreferrer">CVPR 论文与补充材料 ↗</a></span></td></tr>
+<tr id="row-drivedreamer4d" data-stages="off-p" data-tech="gs vid"><th scope="row"><a href="#drivedreamer4d">DriveDreamer4D</a></th><td><span class="mark offline"><b>离线</b>预设替代路线</span></td><td class="scene-source"><p><strong>团队驱动</strong>　从 Waymo 实车拍过的街段起步，团队另外指定变道、加速或减速的自车路线，补原相机没有经过的车位。</p></td><td>把道路和其他车辆投到新路线的相机视角，用视频模型生成缺失的图像，再与真实图像共同训练同一个 4D 高斯场景。</td><td>让重建的街景从新车位看也可信。论文在变道等新路线测渲染质量，受训对象是场景重建模型。</td><td>生成式视频补视角，再优化 4D 高斯（动态 3DGS）</td><td>GigaAI、中科院自动化所、理想汽车等<span class="venue">2024.10 预印本 · CVPR 2025</span></td><td>代码、预处理好的单场景样例及检查点公开。<span class="links"><a href="https://openaccess.thecvf.com/content/CVPR2025/html/Zhao_DriveDreamer4D_World_Models_Are_Effective_Data_Machines_for_4D_Driving_CVPR_2025_paper.html" target="_blank" rel="noopener noreferrer">CVPR 论文 ↗</a><a href="https://github.com/GigaAI-research/DriveDreamer4D" target="_blank" rel="noopener noreferrer">代码与样例 ↗</a></span></td></tr>
+<tr id="row-gaia2" data-stages="off-p" data-tech="vid"><th scope="row"><a href="https://wayve.ai/thinking/gaia-2/" target="_blank" rel="noopener noreferrer">GAIA-2 ↗</a></th><td><span class="mark offline"><b>离线</b>预设外观和交通变化</span></td><td class="scene-source"><p><strong>团队驱动</strong>　从 Wayve 的多相机实车片段出发，由团队选天气、光照、车辆运动或其他目标的变化。</p></td><td>保留原路段，在多个相机里同步改变指定条件，也可按给定的自车和其他车辆运动生成后续画面。</td><td>把原视频和多个改动版本并排，检查模型能否按照设定造出相同道路上的不同情形。</td><td>动作、物体和环境条件控制的多相机视频生成</td><td>Wayve<span class="venue">2025.03 · 技术报告</span></td><td>技术报告和对照视频公开，官方页提供演示。<span class="links"><a href="https://wayve.ai/thinking/gaia-2/" target="_blank" rel="noopener noreferrer">官方报告与演示 ↗</a></span></td></tr>
+<tr id="row-gaia3" data-stages="off-p" data-tech="vid"><th scope="row"><a href="https://wayve.ai/thinking/gaia-3/" target="_blank" rel="noopener noreferrer">GAIA-3 ↗</a></th><td><span class="mark offline"><b>离线</b>预设碰撞与险情</span></td><td class="scene-source"><p><strong>团队驱动</strong>　从已有行车记录出发，保留其他车辆的运动，改自车经过冲突点的时间，预设险些相撞或相撞的版本。</p></td><td>沿指定走法生成多相机画面，也能把同一场景换到另一套相机配置下拍摄。</td><td>把合成视频与原始记录或传感器测量对照，检验险情能否重现，并演示虚拟 NCAP 测试场景。</td><td>可控多相机视频生成与传感器配置转换</td><td>Wayve<span class="venue">2025.12 · 技术报告</span></td><td>官方报告和生成演示公开。<span class="links"><a href="https://wayve.ai/thinking/gaia-3/" target="_blank" rel="noopener noreferrer">官方报告与演示 ↗</a></span></td></tr>
+<tr id="row-jointwm" data-stages="off-p" data-tech="gs vid"><th scope="row"><a href="https://jointwm.github.io/" target="_blank" rel="noopener noreferrer">小米汽车世界模型 1.0（JointWM） ↗</a></th><td><span class="mark offline"><b>离线</b>预设目标相机位置</span></td><td class="scene-source"><p><strong>团队驱动</strong>　取真实道路的多相机记录，指定原车没有拍到的相机位置或行车视角，在同一路段重复生成。</p></td><td>WorldRec 先把实车记录重建成三维高斯场景。WorldGen 以重建画面为条件，补出换视角后缺少的内容。</td><td>与真实留出视角对照，并比较同一路段多次生成时建筑和车辆的位置是否一致。</td><td>3DGS 重建结合多视角视频生成</td><td>小米汽车世界模型团队<span class="venue">2026.05 · 技术报告</span></td><td>技术报告和配对演示公开。<span class="links"><a href="https://jointwm.github.io/" target="_blank" rel="noopener noreferrer">官方项目与演示 ↗</a><a href="https://arxiv.org/html/2605.18137v1" target="_blank" rel="noopener noreferrer">技术报告 ↗</a></span></td></tr>
+<tr id="row-drivelaw" data-stages="off-p" data-tech="vid"><th scope="row"><a href="https://openaccess.thecvf.com/content/CVPR2026/html/Xia_DriveLaW_Unifying_Planning_and_Video_Generation_in_a_Latent_Driving_CVPR_2026_paper.html" target="_blank" rel="noopener noreferrer">DriveLaW ↗</a></th><td><span class="mark offline"><b>离线</b>固定日志预测</span></td><td class="scene-source"><p><strong>团队驱动</strong>　取 NAVSIM 固定路段的当前相机输入，沿用数据集原有的未来画面和人类轨迹作为对照。</p></td><td>同一模型从当前观测预测后续相机画面，并从视频模型的中间特征预测自车轨迹。</td><td>预测帧与实拍未来对照，轨迹用于规划评测。规划器直接读取视频模型的中间特征。</td><td>未来视频生成与轨迹规划共享特征</td><td>华中科技大学、小米汽车等<span class="venue">2025.12 预印本 · CVPR 2026</span></td><td>代码、训练和推理入口及相关权重公开。<span class="links"><a href="https://openaccess.thecvf.com/content/CVPR2026/html/Xia_DriveLaW_Unifying_Planning_and_Video_Generation_in_a_Latent_Driving_CVPR_2026_paper.html" target="_blank" rel="noopener noreferrer">CVPR 论文 ↗</a><a href="https://github.com/xiaomi-research/drivelaw" target="_blank" rel="noopener noreferrer">代码与权重 ↗</a></span></td></tr>
+<tr id="row-drivewam" data-stages="off-p" data-tech="vid"><th scope="row"><a href="https://chenshi3.github.io/drivewam.github.io/" target="_blank" rel="noopener noreferrer">DriveWAM ↗</a></th><td><span class="mark offline"><b>离线</b>固定日志预测</span></td><td class="scene-source"><p><strong>团队驱动</strong>　从 NAVSIM 和 NVIDIA PhysicalAI-AV 的实车记录起步，在选定的片段上同时预测自车走法和未来画面。</p></td><td>给定相机观测和导航条件，联合生成未来驾驶视频和轨迹。</td><td>把生成帧和真实后续画面逐时对照，另在固定数据集上评估规划轨迹。视频用于检验联合预测。</td><td>驾驶视频和轨迹联合生成</td><td>香港中文大学（深圳）、滴滴自动驾驶等<span class="venue">2026.05 预印本 · NeurIPS 2026</span></td><td>训练和推理代码、预训练权重公开。<span class="links"><a href="https://chenshi3.github.io/drivewam.github.io/" target="_blank" rel="noopener noreferrer">项目与论文 ↗</a><a href="https://github.com/chenshi3/DriveWAM" target="_blank" rel="noopener noreferrer">代码、权重与接收记录 ↗</a></span></td></tr>
+<tr id="row-4d-wam" data-stages="off-p" data-tech="vid"><th scope="row"><a href="https://arxiv.org/abs/2608.10107" target="_blank" rel="noopener noreferrer">4D-WAM ↗</a></th><td><span class="mark offline"><b>离线</b>固定日志预测</span></td><td class="scene-source"><p><strong>团队驱动</strong>　从 NAVSIM 记录的相机历史起步，按既定训练片段对照真实未来，常规、困难测试集分别评估。</p></td><td>训练时借助三维几何约束，让模型同时生成未来视频与自车轨迹。</td><td>训练时，把生成帧和真实未来帧分别交给几何模型，用两者的深度和空间结构差异监督训练，再在固定路段评测规划轨迹。</td><td>带三维几何监督的视频和动作联合生成</td><td>中国科学技术大学、西安交通大学、引望智能<span class="venue">2026.08 · 预印本</span></td><td>论文及预测样例公开。<span class="links"><a href="https://arxiv.org/abs/2608.10107" target="_blank" rel="noopener noreferrer">论文与样例 ↗</a></span></td></tr>
+<tr id="row-flywheel" data-stages="off-f on-p" data-tech="gs"><th scope="row"><a href="#flywheel">Failure-Driven Data Flywheel</a></th><td><span class="mark offline"><b>离线</b>按失败率调配额</span><span class="mark online"><b>闭环</b>沿用已有事件池</span></td><td class="scene-source"><p><strong>离线 · 失败驱动</strong>　从 nuScenes 路段构造遮挡行人、停牌礼让两类任务。首轮均匀造数，此后哪种条件、哪个难度失败率高，就多造哪一档。</p><p><strong>闭环 · 团队驱动</strong>　闭环实验沿用已建好的遮挡行人事件池，让当前模型从相同事件起步。</p></td><td>在重建路段加入遮挡车和行人，或布置停牌交互。离线沿专家路线渲染，闭环沿当前 VLA 实际开出的路线渲染。</td><td>离线用专家示范训练，再按各档失败率补数据。闭环阶段复用已有事件，由专家为模型实际到达的状态补示范。</td><td>OmniRe 动态 3DGS，插入物体并按车位渲染</td><td>威斯康星大学麦迪逊分校、东南大学<span class="venue">2026.11 · 预印本</span></td><td>论文公开，文中未附完整训练代码或模型下载入口。<span class="links"><a href="https://arxiv.org/abs/2611.34698" target="_blank" rel="noopener noreferrer">论文 ↗</a><a href="https://arxiv.org/html/2611.34698v1#S4.SS2" target="_blank" rel="noopener noreferrer">开环与闭环实验 ↗</a></span></td></tr>
+<tr id="row-causaldrive" data-stages="off-p on-p" data-tech="vid"><th scope="row"><a href="#causaldrive">CausalDrive</a></th><td><span class="mark offline"><b>离线</b>固定走法改周车反应</span><span class="mark online"><b>闭环</b>预设交互场景</span></td><td class="scene-source"><p><strong>离线 · 团队驱动</strong>　取 nuPlan 实车交互和 CARLA 构造的险情，固定起始画面与自车走法，只改周车抢行或礼让的设定。</p><p><strong>闭环 · 团队驱动</strong>　从团队选定的测试场景接管，让策略自主决定是否继续前进，周车的反应随自车动作变化。</p></td><td>输入前视首帧、自车走法和交互设定，生成对方的反应。闭环时，策略每次选的走法又会改变下一段视频。</td><td>把图像送回策略做闭环评测，也让视频打分模型评估一段试驾的结果，作为训练规划策略的奖励。</td><td>自车动作和交互描述控制的前视视频生成</td><td>澳门大学、中科院自动化所、小米汽车<span class="venue">2026.06 预印本 · ECCV 2026</span></td><td>论文、方法图、实验设置和结果公开。<span class="links"><a href="https://link.springer.com/chapter/10.1007/978-3-032-37010-5_8" target="_blank" rel="noopener noreferrer">ECCV 论文 ↗</a><a href="https://arxiv.org/html/2606.15341v1" target="_blank" rel="noopener noreferrer">方法与实验 ↗</a></span></td></tr>
+<tr id="row-drivearena" data-stages="off-p on-p" data-tech="vid"><th scope="row"><a href="#drivearena">DriveArena</a></th><td><span class="mark offline"><b>离线</b>固定实车片段</span><span class="mark online"><b>闭环</b>预设地图和交通</span></td><td class="scene-source"><p><strong>离线 · 团队驱动</strong>　用 nuScenes 的实车片段及其道路、车辆布局生成替代画面，与同一路段的实拍画面对照。</p><p><strong>闭环 · 团队驱动</strong>　从团队选定的城市地图、路线和初始车流起步，可指定周车的行驶方式，让同一策略重复试驾。</p></td><td>交通仿真器推进车辆位置，World Dreamer 把车道和车辆位置画成多相机图像。闭环时，自车下一步的位置由待测策略决定。</td><td>离线比较 UniAD 等模型在实拍和合成图像上的表现。闭环让 UniAD、VAD 等驾驶策略看图开车，记录能走多远、哪里发生碰撞。</td><td>交通仿真加布局引导的多视角视频生成</td><td>上海人工智能实验室、浙江大学等<span class="venue">2024.08 预印本 · ICCV 2025</span></td><td>仿真代码、预训练权重和城市场景示例已发布。<span class="links"><a href="https://openaccess.thecvf.com/content/ICCV2025/html/Yang_DriveArena_A_Closed-loop_Generative_Simulation_Platform_for_Autonomous_Driving_ICCV_2025_paper.html" target="_blank" rel="noopener noreferrer">ICCV 论文 ↗</a><a href="https://github.com/PJLab-ADG/DriveArena" target="_blank" rel="noopener noreferrer">代码与示例 ↗</a></span></td></tr>
+<tr id="row-dreamforge" data-stages="off-p on-p" data-tech="vid"><th scope="row"><a href="https://pjlab-adg.github.io/DriveArena/dreamforge/index.html" target="_blank" rel="noopener noreferrer">DreamForge / DreamForge-DiT ↗</a></th><td><span class="mark offline"><b>离线</b>预设车辆和相机运动</span><span class="mark online"><b>闭环</b>固定两条试驾路线</span></td><td class="scene-source"><p><strong>离线 · 团队驱动</strong>　以参考画面、道路地图和逐帧车辆布局起步，团队指定视角及走法，在同一段交通情形上生成长视频。</p><p><strong>闭环 · 团队驱动</strong>　团队在新加坡和波士顿各选一条道路，让 UniAD、VAD 接管，以同样起点比较两种策略。</p></td><td>按地图和三维框逐段生成多相机视频，用前段画面延续道路与车辆外观。DiT 版已集成到 DriveArena 的视频分支。</td><td>离线把固定视频每秒抽两帧交给 UniAD 做规划。闭环时用策略走法更新画面，在两条预设路线上比较实际驾驶得分。</td><td>布局引导的自回归多视角视频生成</td><td>浙江大学、上海人工智能实验室等<span class="venue">2024.09 预印本 · 2025.05 发布 DiT 版</span></td><td>项目演示、代码及相关权重可获取。<span class="links"><a href="https://pjlab-adg.github.io/DriveArena/dreamforge/index.html" target="_blank" rel="noopener noreferrer">方法与规划演示 ↗</a><a href="https://arxiv.org/html/2409.04003v3" target="_blank" rel="noopener noreferrer">闭环实验 ↗</a><a href="https://github.com/PJLab-ADG/DriveArena/tree/video" target="_blank" rel="noopener noreferrer">代码与模型 ↗</a></span></td></tr>
+<tr id="row-omnidreams" data-stages="off-p on-p" data-tech="vid"><th scope="row"><a href="#nv-dreams">OmniDreams（现名 Cosmos-Dreams）</a></th><td><span class="mark offline"><b>离线</b>预设布局与走法</span><span class="mark online"><b>闭环</b>固定场景测驾驶</span></td><td class="scene-source"><p><strong>离线 · 团队驱动</strong>　从行车首帧出发，给每一步指定道路布局、自车位姿和文字条件，先生成固定路线视频。</p><p><strong>闭环 · 团队驱动</strong>　从 AlpaSim 的 PhysicalAI 实车场景起步，在相同场景中接入待测策略。</p></td><td>离线按给定布局和轨迹生成多相机视频。接入 AlpaSim 时，FlashDreams 根据策略的新车位和道路布局逐步出图。</td><td>固定视频用于和真实画面对照。闭环把新图送给 Alpamayo 继续规划，统计驾驶表现，并与 NuRec 的渲染结果比较。</td><td>带地图和车位条件的流式多相机视频生成</td><td>英伟达（NVIDIA）<span class="venue">2026.06 · 技术报告</span></td><td>代码和模型权重可按官方许可获取。<span class="links"><a href="https://github.com/nv-tlabs/omni-dreams" target="_blank" rel="noopener noreferrer">官方代码与权重 ↗</a><a href="https://arxiv.org/html/2606.03159v4#S6" target="_blank" rel="noopener noreferrer">技术报告与闭环实验 ↗</a></span></td></tr>
+<tr id="row-nurec" data-stages="off-p on-p" data-tech="gs"><th scope="row"><a href="#nv-nurec">NuRec / Instant NuRec</a></th><td><span class="mark offline"><b>离线</b>预设新视角</span><span class="mark online"><b>闭环</b>固定场景评策略</span></td><td class="scene-source"><p><strong>离线 · 团队驱动</strong>　从已采集的多相机街景重建场景，在团队指定的新车位渲染，对照留出的实拍画面。</p><p><strong>闭环 · 团队驱动</strong>　在 AlpaSim 选定的实车路段上让驾驶策略接管，用同一批场景比较不同策略。</p></td><td>NuRec 针对各路段重建三维高斯场景。Instant NuRec 用已训练的模型直接重建，再从任意测试车位渲染相机画面。</td><td>离线评估新视角的渲染质量。闭环把画面直接交给驾驶模型，并检验两种重建方式下的策略排名是否一致。</td><td>静态和动态三维高斯重建与新视角渲染（3DGS）</td><td>英伟达（NVIDIA）<span class="venue">2026.06 发布权重 · 2026.07 技术报告</span></td><td>Instant NuRec 公开权重、推理代码和两阶段前视相机训练代码。默认工具导出静态高斯场景和天空，可用 Waymo 数据训练。<span class="links"><a href="https://research.nvidia.com/labs/sil/projects/instant-nurec/" target="_blank" rel="noopener noreferrer">项目与实验 ↗</a><a href="https://github.com/NVIDIA/instant-nurec" target="_blank" rel="noopener noreferrer">代码 ↗</a><a href="https://huggingface.co/nvidia/instant-nurec" target="_blank" rel="noopener noreferrer">模型卡 ↗</a></span></td></tr>
+<tr id="row-zytworld" data-stages="off-p on-p" data-tech="gs vid"><th scope="row"><a href="https://zyt-aim.github.io/ZYT-World/" target="_blank" rel="noopener noreferrer">ZYT-World ↗</a></th><td><span class="mark offline"><b>离线</b>预设跨路线配对</span><span class="mark online"><b>闭环</b>从重建路段接管</span></td><td class="scene-source"><p><strong>离线 · 团队驱动</strong>　从一条真实采集路线重建街景，配对保存同一地点沿不同路线看到的画面，供世界模型学习。</p><p><strong>闭环 · 团队驱动</strong>　让端到端策略在选定的 4D 高斯街景里实际驾驶，采集它偏离原路之后的新视角。</p></td><td>沿策略路线渲染七路视频，与原记录成对。再训练带场景记忆的视频模型，让它按新车位和交通布局逐步生成七路画面。</td><td>这些配对画面用来训练世界模型记住同一路段。公开实验检查车辆绕行或再次经过同一地点时，景物能否对上。</td><td>4D 高斯（动态 3DGS）采集训练对，流式视频模型出图</td><td>卓驭科技 ZYT AI Team<span class="venue">2026.09 · 技术报告</span></td><td>报告公开了配对数据的做法，项目页提供七相机演示。<span class="links"><a href="https://zyt-aim.github.io/ZYT-World/" target="_blank" rel="noopener noreferrer">官方项目 ↗</a><a href="https://arxiv.org/pdf/2609.21712#page=6" target="_blank" rel="noopener noreferrer">报告图 5 ↗</a></span></td></tr>
+<tr id="row-helloworld" data-stages="off-p on-p" data-tech="vid"><th scope="row"><a href="https://helloworld-4d.github.io/" target="_blank" rel="noopener noreferrer">HelloWorld ↗</a></th><td><span class="mark offline"><b>离线</b>预设路况编辑</span><span class="mark online"><b>闭环</b>预设拥堵试驾</span></td><td class="scene-source"><p><strong>离线 · 团队驱动</strong>　从已有行车场景出发，指定车辆位置、车道、红绿灯或自车走法，制作同一路段的不同版本。</p><p><strong>闭环 · 团队驱动</strong>　团队指定慢车在前、右侧有停车等情形，让 Alpamayo 1.5 从相同路况接管。</p></td><td>按场景布局和车位生成多相机视频，也能据此生成配套激光雷达。闭环时按策略的新位置续写画面。</td><td>离线演示展示可保存的多模态训练素材。闭环演示记录 Alpamayo 1.5 怎么跟随慢车、调整车距或绕障。</td><td>场景条件控制的视频生成，配套 RGB 到激光雷达生成</td><td>HelloWorld Team<span class="venue">2026.09 · 技术报告</span></td><td>技术报告、编辑范例和策略试驾对照视频公开。<span class="links"><a href="https://helloworld-4d.github.io/" target="_blank" rel="noopener noreferrer">官方项目与试驾 ↗</a><a href="https://arxiv.org/abs/2609.28931" target="_blank" rel="noopener noreferrer">技术报告 ↗</a></span></td></tr>
+<tr id="row-xworld1" data-stages="off-p on-p" data-tech="vid"><th scope="row"><a href="https://x-world-1.github.io/" target="_blank" rel="noopener noreferrer">X-World 1.0 ↗</a></th><td><span class="mark offline"><b>离线</b>预设对照条件</span><span class="mark online"><b>闭环</b>预设策略测试</span></td><td class="scene-source"><p><strong>离线 · 团队驱动</strong>　从同一段七相机实车记录起步，指定直行、加速或转弯，也可固定走法和交通布局，只改天气或时段。</p><p><strong>闭环 · 团队驱动</strong>　团队选定试驾片段，用小鹏 VLA 接管，让实际输出的动作决定接下来能看到什么。</p></td><td>用多相机历史和自车动作生成后续七路视频，可另外控制车道、周车或整体外观。</td><td>离线并排对照不同走法和外观。闭环把更新的图像送回驾驶策略，观察制动或转向后的连续表现。</td><td>动作和布局控制的多相机视频生成</td><td>小鹏汽车<span class="venue">2026.03 · 技术报告</span></td><td>报告、方法图和多组动作对照视频公开。<span class="links"><a href="https://x-world-1.github.io/" target="_blank" rel="noopener noreferrer">项目与技术报告 ↗</a><a href="https://www.xpeng.com/news/019dd72da86c9dd703de8a0282290002" target="_blank" rel="noopener noreferrer">小鹏应用说明 ↗</a></span></td></tr>
+<tr id="row-dreamstream" data-stages="on-p" data-tech="vid"><th scope="row"><a href="#dreamstream">DreamStream / Navhard-CL</a></th><td><span class="mark online"><b>闭环</b>团队预设</span></td><td class="scene-source"><p><strong>团队驱动</strong>　固定 Navhard 的 421 个真实困难场景。团队在同一批路段分别改变周车行为或天气，用于逐项对照。</p></td><td>从实拍首帧开始，仿真器更新自车和周车的位置，视频模型按新的车道与车辆布局生成相机画面。</td><td>让同一策略分别在基础场景、危险周车行为和天气变体中行驶，比较哪些变化让闭环成绩下降。</td><td>交通仿真＋布局引导的视频生成</td><td>加州大学洛杉矶分校、丰田研究院<span class="venue">2026.09 预印本 · CoRL 2026</span></td><td>代码和视频模型权重已发布。<span class="links"><a href="https://vail.cs.ucla.edu/DreamStream/" target="_blank" rel="noopener noreferrer">项目与结果 ↗</a><a href="https://github.com/VAIL-UCLA/DreamStream" target="_blank" rel="noopener noreferrer">代码 ↗</a><a href="https://huggingface.co/UCLA-VAIL/DreamStream" target="_blank" rel="noopener noreferrer">权重 ↗</a></span></td></tr>
+<tr id="row-waymo" data-stages="on-p" data-tech="vid"><th scope="row"><a href="#waymo">Waymo World Model</a></th><td><span class="mark online"><b>闭环</b>团队指定测试情形</span></td><td class="scene-source"><p><strong>团队驱动</strong>　团队可选车队遇到的逆行来车事件、普通相机拍下的公路，也可用文字设定新场景，再指定要检验的走法或路况。</p></td><td>改变自车路线、信号灯或周车布局，生成与新走法和路况对应的车载相机画面及激光雷达点云。</td><td>给 Waymo Driver 提供模拟传感器输入，复现罕见事件，检验同一情形下换一种走法会怎样。</td><td>基于 Genie 3 的相机与激光雷达生成</td><td>Waymo · 通用底座来自 Google DeepMind<span class="venue">2026.02 · 官方技术发布</span></td><td>公开技术说明与演示，未发布驾驶专用权重。<span class="links"><a href="https://waymo.com/blog/2026/02/the-waymo-world-model-a-new-frontier-for-autonomous-driving-simulation/" target="_blank" rel="noopener noreferrer">官方发布与演示 ↗</a></span></td></tr>
+<tr id="row-cosmos3-sim" data-stages="on-p" data-tech="vid"><th scope="row"><a href="#nv-sim">Cosmos3-Nano-Sim-Auto</a></th><td><span class="mark online"><b>闭环</b>预设交互场景</span></td><td class="scene-source"><p><strong>团队驱动</strong>　团队给定道路和车流起点，由驾驶策略或方向盘操作决定自车往哪里走。</p></td><td>仿真器更新自车位置，并把道路、车辆等状态画成控制图。模型据此连续生成多相机画面，可同步生成激光雷达观测。</td><td>把新观测送回驾驶策略，继续执行它的下一步动作。官方也提供了可逐视角查看的传感器生成演示。</td><td>场景布局控制的多视角视频生成</td><td>英伟达（NVIDIA）<span class="venue">2026.11 · Cosmos 3 交互仿真技术报告</span></td><td>权重、推理框架及示例公开。训练数据含私有部分。<span class="links"><a href="https://huggingface.co/nvidia/Cosmos3-Nano-Sim-Auto" target="_blank" rel="noopener noreferrer">权重与模型卡 ↗</a><a href="https://research.nvidia.com/labs/cosmos-lab/cosmos-simulation/" target="_blank" rel="noopener noreferrer">报告与演示 ↗</a></span></td></tr>
+<tr id="row-alpasim" data-stages="on-p" data-tech="gs vid"><th scope="row"><a href="#alpasim">AlpaSim</a></th><td><span class="mark online"><b>闭环</b>固定对照场景集</span></td><td class="scene-source"><p><strong>团队驱动</strong>　在画面生成方式的对照实验中，团队从 Physical AI 实车数据中选出两种后端都能运行的 501 个场景，供各策略重复试驾。</p></td><td>执行策略动作后，NuRec 从新车位渲染画面。OmniDreams 从实拍首帧起步，按更新后的道路和交通布局生成画面。</td><td>把新画面送回驾驶策略继续开。在固定场景和策略下更换画面来源，检验碰撞与驶离道路的排名是否改变。</td><td>NuRec 用 3DGS 渲染。OmniDreams（现名 Cosmos-Dreams）用视频模型生成。</td><td>英伟达（NVIDIA）<span class="venue">2026.01 平台发布 · 2026.06 技术报告首发</span></td><td>平台代码开源，场景、NuRec 和视频权重分别按各自许可获取。<span class="links"><a href="https://github.com/NVlabs/alpasim" target="_blank" rel="noopener noreferrer">平台代码 ↗</a><a href="https://developer.nvidia.com/omniverse/nurec" target="_blank" rel="noopener noreferrer">NuRec ↗</a><a href="https://arxiv.org/html/2606.03159v4#S6" target="_blank" rel="noopener noreferrer">对照实验 ↗</a></span></td></tr>
+<tr id="row-xiaomi" data-stages="on-p" data-tech="vid"><th scope="row"><a href="https://arxiv.org/html/2611.01677v1#S5.SS3" target="_blank" rel="noopener noreferrer">小米汽车世界模型 2.0 ↗</a></th><td><span class="mark online"><b>闭环</b>固定训练及测试场景</span></td><td class="scene-source"><p><strong>团队驱动</strong>　团队用 NAVSIM 训练集和验证集的路段搭建训练场景，再从测试集选 1,000 个场景评测，包括路口汇入、停放车辆占道。</p></td><td>用起始画面、地图和障碍物搭建环境。策略给出轨迹，仿真器更新车位，世界模型生成该位置的下一组画面。</td><td>用碰撞、越界和通行进度等奖励训练策略。在 1,000 个闭环测试场景中，碰撞率由基线的 1.2% 降至 0.4%。</td><td>动作、布局引导的视频生成，可结合 WorldRec 2.0 三维场景</td><td>小米汽车世界模型团队<span class="venue">2026.11 · 技术报告</span></td><td>技术报告和演示公开，项目页未列通用模型权重。<span class="links"><a href="https://arxiv.org/html/2611.01677v1#S5.SS3" target="_blank" rel="noopener noreferrer">报告 §5.3 ↗</a><a href="https://xiaomiautoworldmodel.github.io/CausalWorldModel/" target="_blank" rel="noopener noreferrer">官方项目 ↗</a></span></td></tr>
+<tr id="row-xworld" data-stages="on-p on-f" data-tech="gs vid"><th scope="row"><a href="#xworld">X-World 1.6</a></th><td><span class="mark online"><b>闭环</b>设定场景变化</span><span class="mark online"><b>闭环</b>重测旧版失手路段</span></td><td class="scene-source"><p><strong>闭环 · 团队驱动</strong>　团队指定实拍地点，在同一路段单独改变天气、周车行为或自车走法。</p><p><strong>闭环 · 失败驱动</strong>　从上一版 VLA 处理不好的路口起步，让新版重开同一段路，复测原来的问题。</p></td><td>用同地影像、点云或三维高斯固定街景，再按新的车辆位置和设定条件生成多相机画面。</td><td>让第二代 VLA 在指定地点重开，也可重访上一版本处理不好的路口，比较同一交通条件下的驾驶反应。</td><td>三维高斯、点云或同地影像固定街景，视频生成模型补动态内容。</td><td>小鹏汽车<span class="venue">2026.03 基础版 · 2026.11 发布 1.6 升级说明</span></td><td>报告和演示公开，官方材料未列训练权重。<span class="links"><a href="https://www.xiaopeng.com/tech_research/5622.html" target="_blank" rel="noopener noreferrer">官方说明 ↗</a><a href="https://arxiv.org/abs/2611.00596" target="_blank" rel="noopener noreferrer">1.6 技术报告 ↗</a></span></td></tr>
+<tr id="row-gaia4" data-stages="on-p on-f" data-tech="vid"><th scope="row"><a href="https://wayve.ai/thinking/gaia-4/" target="_blank" rel="noopener noreferrer">GAIA-4 ↗</a></th><td><span class="mark online"><b>闭环</b>重复固定路测场景</span><span class="mark online"><b>闭环</b>复测已知减速失败</span></td><td class="scene-source"><p><strong>团队驱动</strong>　从 Wayve 的实车记录接管，在同一场景重复试驾，可让周车沿原路线走或对自车作出反应。</p><p><strong>失败驱动</strong>　选出一段驾驶系统曾未及时减速的高速路况，保留场景，分别用纯相机和相机加雷达重跑。</p></td><td>自车每走一步，世界模型就在新位置同步生成相机和雷达观测，供驾驶系统继续决策。</td><td>比较仿真轨迹和道路实测轨迹。对已知减速失败，直接比较同一场景加雷达前后的减速和车距。</td><td>动作条件下的闭环视频与雷达联合生成</td><td>Wayve<span class="venue">2026.08 · 官方技术发布</span></td><td>官方发布了闭环试驾、实车对照和雷达消融演示。<span class="links"><a href="https://wayve.ai/thinking/gaia-4/" target="_blank" rel="noopener noreferrer">官方报告与实车对照 ↗</a></span></td></tr>
+<tr id="row-waabi" data-stages="on-p on-f" data-tech="neural"><th scope="row"><a href="https://waabi.ai/insights/how-waabi-world-works" target="_blank" rel="noopener noreferrer">Waabi World ↗</a></th><td><span class="mark online"><b>闭环</b>设定交通交互</span><span class="mark online"><b>闭环</b>自动寻找驾驶弱点</span></td><td class="scene-source"><p><strong>团队驱动</strong>　从道路采集数据重建街景，团队可以布置特定的车辆、行人和并线交互，让自家驾驶系统接管。</p><p><strong>失败驱动</strong>　从已有路段改变周车行为，搜索容易让当前 Waabi Driver 犯错的情形，再用这些情形训练或重测。</p></td><td>在重建的世界里推进自车和周车，从驾驶系统实际到达的位置模拟相机、激光雷达等传感器。</td><td>让完整驾驶系统看模拟传感器开车，自动找出难例，再用这些难例改进驾驶行为。</td><td>重建街景与学习式传感器渲染</td><td>Waabi<span class="venue">2022.02 首次技术说明 · 持续使用的企业平台</span></td><td>公开技术说明和演示，平台由 Waabi 内部使用。<span class="links"><a href="https://waabi.ai/insights/how-waabi-world-works" target="_blank" rel="noopener noreferrer">场景搜索与传感器模拟 ↗</a><a href="https://waabi.ai/technology" target="_blank" rel="noopener noreferrer">当前技术页 ↗</a></span></td></tr>
+<tr id="row-spanvla" data-stages="off-f" data-tech="traj"><th scope="row"><a href="#spanvla">SpanVLA</a></th><td><span class="mark"><b>离线</b>实车失误与恢复</span></td><td class="scene-source"><p><strong>失败驱动</strong>　从早期实车测试中挑出走得不好的片段和随后专家纠正的片段。</p></td><td>保留实拍画面和记录中的轨迹，整理成负样本与恢复样本。模型在这些画面上另行预测候选轨迹。</td><td>预测越像原来的错误走法就扣分，越接近专家的纠正走法就加分，用这些反馈微调 VLA。</td><td>轨迹规划与强化微调，沿用实拍图像</td><td>Motional、UCLA、美国东北大学<span class="venue">2026.04 首发 · arXiv</span></td><td>论文和项目页公开，项目页将数据与评测代码标为待发布。<span class="links"><a href="https://spanvla.github.io/" target="_blank" rel="noopener noreferrer">项目与结果 ↗</a><a href="https://arxiv.org/abs/2604.19710" target="_blank" rel="noopener noreferrer">论文 ↗</a></span></td></tr>
+<tr id="row-worldengine" data-stages="on-f" data-tech="gs"><th scope="row"><a href="#worldengine">World Engine</a></th><td><span class="mark online"><b>闭环</b>从模型失败选路段</span></td><td class="scene-source"><p><strong>失败驱动</strong>　让基础规划器先跑 nuPlan 实车日志，挑出其预测轨迹会撞车或驶离道路的片段，作为闭环试驾的起点。</p></td><td>重建选中路段的街道和车辆，改变周车切入、汇入等走法，再沿当前模型实际开出的轨迹渲染相机画面。</td><td>把交互得到的画面、动作和行驶结果与实车日志一起用于强化后训练，再在留出的困难路段里检验策略。</td><td>3DGS 渲染画面，行为扩散模型生成周车轨迹。</td><td>港大 OpenDriveLab、华为、上海创智学院等<span class="venue">2026.06 · 预印本</span></td><td>代码、场景数据和训练检查点已发布。<span class="links"><a href="https://arxiv.org/html/2606.19836v1" target="_blank" rel="noopener noreferrer">论文 ↗</a><a href="https://github.com/OpenDriveLab/WorldEngine" target="_blank" rel="noopener noreferrer">开放资源 ↗</a></span></td></tr></tbody>
+        </table>
+      </div>
+      <p id="empty" class="empty" hidden>没有符合这组条件的工作。可以更改条件，或清除筛选查看全部。</p>
+    </div>
+    <p class="reading table-foot">3DGS 指三维高斯泼溅（3D Gaussian Splatting）。它从重建的街景换一个车位渲染画面。生成式视频则根据先前画面、驾驶动作或道路布局合成后续画面。两种技术都能服务离线造数和闭环驾驶。</p>
+  </section>
+
+  <div class="reading casebook" id="cases">
+<section id="nvidia-cases" aria-labelledby="nvidia-title" class="case-group">
+  <h2 id="nvidia-title">英伟达怎样重建真实街景、按条件生成视频</h2>
+  <p class="nv-intro">假设实车拍下了一个路口。想看原车往左偏半个车道后会看到什么，可以先把路口重建成三维场景，再挪动虚拟相机。想把这个路口变成雨夜、让一辆车提前切入，可以给出新的天气和车流条件，让视频模型按设定生成画面。</p>
+  <p class="nv-intro"><strong>“重建／生成”回答画面从哪里来，“离线／闭环”回答谁决定下一帧。</strong>两条路线都能沿预设轨迹提前造数据，也都能接入仿真，让驾驶策略边开边看。下面先看两条路线各自怎样发展，再看英伟达怎样把它们放进同一场试驾比较。</p>
+
+  <article id="nv-nurec" class="case">
+    <p class="case-kind">路线一 · 三维重建与渲染</p>
+    <h3>NuRec 逐段重建，Instant NuRec 把建场景缩短到一次推理</h3>
+    
+    <dl class="case-steps"><div><dt>从什么场景出发</dt><dd><span class="selection-type">团队预设</span>　英伟达从有多相机实拍和相机标定的路段里选一批记录。比较两种重建方法时，两边用同一批路段、同一组驾驶策略。</dd></div><div><dt>怎么造数据</dt><dd>NuRec 用三维高斯逐段还原街景，反复调整到与实拍接近。Instant NuRec 先从大量路段学会重建，再看一段新录像就能给出三维场景，需要时还可以用 NuRec 精修。之后只要移动虚拟相机，就能从新的车位出图。</dd></div><div><dt>数据怎么用</dt><dd>让五种驾驶策略配置在两套街景中各开一遍。车每走一步，就从新位置渲染相机画面，最后统计碰撞和驶离道路的情况。</dd></div><div><dt>最终效果</dt><dd>一段 10～20 秒的日志，NuRec 建场景约需 75 分钟，Instant NuRec 约需 1.5 秒。五种驾驶配置在两套街景里的整体排名相同，具体碰撞率有差别。在这批路段上，快速重建仍足以比较哪种策略开得更好。 <a href="https://research.nvidia.com/labs/sil/projects/instant-nurec/" target="_blank" rel="noopener noreferrer">五种配置的对照 ↗</a></dd></div></dl>
+    <p class="case-materials">公开实现默认导出静态高斯场景和天空。 <a href="https://github.com/NVIDIA/instant-nurec" target="_blank" rel="noopener noreferrer">公开实现 ↗</a></p>
+    
+    <figure><img loading="lazy" decoding="async" alt="方法图 · 多相机录像如何变成三维场景。左边是实拍图像，中间估计空间结构，右边把街景、运动物体与天空组织成可重新取景的场景。图中是论文系统。" src="assets/figure-01.png"><figcaption><strong>方法图 · 多相机录像如何变成三维场景</strong>从左往右看：左边是实拍图像，中间估计空间结构，右边把街景、运动物体与天空组织成可重新取景的场景。图中是论文系统。 <a href="https://research.nvidia.com/labs/sil/projects/instant-nurec/assets/method-progressive/step-8.png" target="_blank" rel="noopener noreferrer">图源 ↗</a></figcaption></figure>
+    <figure><img width="2800" height="1575" alt="Instant NuRec 官方对照，同一路段的原视角、换位视角和俯视图。" src="assets/figure-02.webp" loading="lazy" decoding="async"><figcaption><strong>Instant NuRec 的同场景视角对照</strong>把虚拟相机挪到另一位置，或从上方看，显示的都是刚刚重建的同一段路。 <a href="https://research.nvidia.com/labs/sil/projects/instant-nurec/assets/figures/ncore-dark.webp" target="_blank" rel="noopener noreferrer">图源 ↗</a></figcaption></figure>
+  </article>
+
+  <article id="nv-video-route" class="case">
+    <p class="case-kind">路线二 · 可控视频生成</p>
+    <h3>从批量造训练视频，到按驾驶动作逐段出图</h3>
+    <h4 class="case-phase" id="nv-dataset">2025 年 6 月 · Cosmos-Drive-Dreams 批量造训练视频</h4>
+    <dl class="case-steps"><div><dt>从什么场景出发</dt><dd><span class="selection-type">团队预设</span>　从真实行车记录里的车道、周车位置和轨迹出发。团队决定要补哪种条件，可以保留同一条路线，专门补夜间或恶劣天气。</dd></div><div><dt>怎么造数据</dt><dd>先把道路和车流布局投到相机视角，再按指定的天气、光照生成多相机视频。原有车道和物体的位置保留下来，能给新画面配标注。</dd></div><div><dt>数据怎么用</dt><dd>把带标注的合成片段混进实车训练集，分别教感知模型认车道、找物体，也教驾驶策略预测接下来怎么走。训练完，再用真实记录检验。</dd></div><div><dt>最终效果</dt><dd>在 Waymo 夜间测试集上，加了合成片段的模型认车道更准，三维车道检测 F1 从 0.402 升到 0.455。驾驶策略也有收益。在真实训练片段数量相同的条件下，加了合成片段，预测轨迹更接近实车记录的走法。 <a href="https://research.nvidia.com/labs/toronto-ai/cosmos_drive_dreams/" target="_blank" rel="noopener noreferrer">车道检测与轨迹预测结果 ↗</a></dd></div></dl>
+    <figure><img width="1920" height="661" alt="Cosmos-Drive-Dreams 官方流程图，从实车场景条件生成驾驶数据，再用于下游任务。" src="assets/figure-03.png" loading="lazy" decoding="async"><figcaption><strong>Cosmos-Drive-Dreams 官方流程图</strong>同一套道路与交通条件可以产生不同外观的样本，保留与画面对应的场景信息。 <a href="https://research.nvidia.com/labs/toronto-ai/cosmos_drive_dreams/assets/overview.png" target="_blank" rel="noopener noreferrer">图源 ↗</a></figcaption></figure>
+    <h4 class="case-phase" id="nv-dreams">2026 年 6 月 · OmniDreams 把相机画面交给正在开车的策略</h4>
+    <dl class="case-steps"><div><dt>从什么场景出发</dt><dd><span class="selection-type">团队预设</span>　团队固定真实路段、第一帧实拍图和初始车流。离线造视频时可以指定整条路线，闭环测试时则让驾驶策略接手。</dd></div><div><dt>怎么造数据</dt><dd>OmniDreams 根据第一帧实拍和道路、车辆的新位置，分小段生成接下来的相机画面。它后来更名为 Cosmos-Dreams。</dd></div><div><dt>数据怎么用</dt><dd>把刚生成的画面交给正在开车的策略。策略走到哪里，OmniDreams 就从那里继续出图，一直到试驾结束。</dd></div><div><dt>最终效果</dt><dd>团队用这套画面比较了四种驾驶配置，测出的强弱顺序与三维重建相同。下一个案例列出了试驾场景和比较方法。 <a href="#alpasim">看 AlpaSim 闭环对照 ↓</a></dd></div></dl>
+    <p class="case-materials"><a href="https://github.com/nv-tlabs/omni-dreams" target="_blank" rel="noopener noreferrer">闭环实现 ↗</a> <a href="https://nvidianews.nvidia.com/news/nvidia-alpamayo-2-super-robotaxis" target="_blank" rel="noopener noreferrer">官方更名说明 ↗</a></p>
+    <p id="nv-cosmos3" class="case-materials"><b>2026 年 11 月 · Cosmos 3 驾驶模型</b>两款权重有直接的训练关系，分别用于离线造整段视频和交互生成。</p>
+    <h4 class="case-phase" id="nv-transfer">Transfer-Auto 按整段设定造数据</h4>
+    <dl class="case-steps"><div><dt>从什么场景出发</dt><dd><span class="selection-type">团队预设</span>　先指定整段路怎么走、各辆车在哪里、天气如何。例如给同一条左转路线分别做白天和雨夜版本。</dd></div><div><dt>怎么造数据</dt><dd>英伟达在 Cosmos3-Nano 上用驾驶数据继续训练，得到 Transfer-Auto。给它整段道路与车流布局，它一次看完整段设定，生成同步的多相机视频，也可以配套生成激光雷达数据。</dd></div><div><dt>数据怎么用</dt><dd>英伟达把生成视频交给自动评测工具，逐项比对设定和画面里的物体。离线生成的带布局片段也可以做训练素材。这次技术报告展示的是生成与核验，未报告用这批片段重训驾驶策略的成绩。</dd></div><div><dt>最终效果</dt><dd>在 319 个预设场景样本上，车辆与预设布局的符合程度为 0.908（F1，满分 1）。这直接回答了一个问题。要求某辆车出现在那个位置，生成器做到了几分。 <a href="https://research.nvidia.com/labs/cosmos-lab/cosmos-simulation/technical-report.pdf#page=59" target="_blank" rel="noopener noreferrer">技术报告表 17 ↗</a></dd></div></dl>
+    <p class="case-materials"><a href="https://huggingface.co/nvidia/Cosmos3-Nano-Transfer-Auto" target="_blank" rel="noopener noreferrer">Transfer-Auto 模型卡 ↗</a></p>
+    <h4 class="case-phase" id="nv-sim">Sim-Auto 按最新动作生成下一段</h4>
+    <dl class="case-steps"><div><dt>从什么场景出发</dt><dd><span class="selection-type">团队预设起点</span>　先选路段、初始车流和测试条件。接下来车开到哪里，取决于最新的驾驶动作。动作改变下一帧，不等于用失败记录来选起点。</dd></div><div><dt>怎么造数据</dt><dd>英伟达用 Transfer-Auto 教出能逐段生成的 Sim-Auto。每次只往前生成一小段，等新的车辆位置和场景状态传回来，再从上一步接着生成。</dd></div><div><dt>数据怎么用</dt><dd>把最新生成的相机或激光雷达观测送回驾驶策略，让它决定下一步怎么开。英伟达还用两段循环的道路和车流设定，专门测试连续生成一小时后画面会不会漂。</dd></div><div><dt>最终效果</dt><dd>两段各一小时的测试里，视频质量和不同镜头之间的一致性都没有持续下降。在同一套车辆布局测试上，它得 0.853，低于整段生成的 Transfer-Auto（0.908）。这两项实验分别检验长时间出图和按布局出图。 <a href="https://research.nvidia.com/labs/cosmos-lab/cosmos-simulation/technical-report.pdf#page=59" target="_blank" rel="noopener noreferrer">技术报告表 17 与图 27 ↗</a></dd></div></dl>
+    <p class="case-materials"><a href="https://huggingface.co/nvidia/Cosmos3-Nano-Sim-Auto" target="_blank" rel="noopener noreferrer">Sim-Auto 模型卡 ↗</a></p>
+    <figure><video controls playsinline preload="metadata" aria-label="实际输出 · Sim-Auto 生成的路口前视视频，约 10 秒" src="assets/figure-04.mp4"></video><figcaption><strong>实际输出 · Sim-Auto 生成的路口前视视频，约 10 秒</strong>左边是生成的前视广角画面，右边是同一时刻提供给模型的道路与物体布局。同步播放可以看出哪些位置由布局指定，路面纹理、光照和外观又怎样被画出来。 <a href="https://research.nvidia.com/labs/cosmos-lab/cosmos-simulation/" target="_blank" rel="noopener noreferrer">原片 ↗</a></figcaption></figure>
+  </article>
+
+  <article id="alpasim" class="case">
+    <p class="case-kind">两条路线在同一场闭环试驾中怎样分工</p>
+    <h3>Alpamayo 开车，AlpaSim 推进仿真，两种方法轮流提供画面</h3>
+    
+    <dl class="case-steps"><div><dt>从什么场景出发</dt><dd><span class="selection-type">团队固定对照场景</span>　取 501 个既有 NuRec 重建、又有 Cosmos-Dreams 所需道路布局的实车场景。每种驾驶配置都从相同路况出发。</dd></div><div><dt>怎么造数据</dt><dd>AlpaSim 执行驾驶策略的动作，更新自车和周车位置。下一帧可以让 NuRec 从三维街景里渲染，也可以让 Cosmos-Dreams 根据新布局生成视频。两者给开车的模型提供同一种输入。</dd></div><div><dt>数据怎么用</dt><dd>让四种驾驶配置在每个场景各开 20 秒。一遍看 NuRec 渲染的画面，一遍看 Cosmos-Dreams 生成的画面，把碰撞和驶离道路的次数记下来。</dd></div><div><dt>最终效果</dt><dd>两种画面测出的总事故率排名一致。OmniDreams WAM 表现最好，随后依次是用四个、两个、一个相机的 Alpamayo 1.5。这里检验的是换一种画面来源，是否还会选出同一个驾驶策略。 <a href="https://arxiv.org/html/2606.03159v4#S6" target="_blank" rel="noopener noreferrer">图 13 的同场对照 ↗</a></dd></div></dl>
+    <figure><img alt="OmniDreams 图 1。Alpamayo 输出动作，AlpaSim 更新状态，OmniDreams 生成新图像并送回策略。" width="1337" height="819" src="assets/figure-05.webp" loading="lazy" decoding="async"><figcaption><strong>OmniDreams 技术报告图 1</strong>Alpamayo 提供驾驶动作，AlpaSim 更新场景，右侧的视频生成器把新画面送回驾驶模型。 <a href="https://arxiv.org/html/2606.03159v4/teaser.png" target="_blank" rel="noopener noreferrer">图源 ↗</a></figcaption></figure>
+    
+  </article>
+  <a class="back" href="#catalog">返回代表工作总表 ↑</a>
+</section>
+
+<section id="cases-offline" aria-labelledby="offline-title" class="case-group">
+  <h2 id="offline-title">离线生成的画面怎样用于训练和对照</h2>
+
+  <article id="simscale" class="case">
+    <p class="case-kind">离线生成样本 · 团队预设条件</p>
+    <h3>SimScale 给偏离原路线的车补一条新示范</h3>
+    
+    <dl class="case-steps"><div><dt>从什么场景出发</dt><dd><span class="selection-type">团队预设</span>　从 NAVSIM 训练路段对应的 nuPlan 实车日志出发。人类司机大多沿正常路线行驶，团队主动把车移到偏离路线的位置，补出日志里少见的纠偏状态。</dd></div><div><dt>怎么造数据</dt><dd>用三维高斯还原实车街景，从偏移位置重新渲染多相机画面。再从人类轨迹里找一条能回到原路线的走法，或让规则规划器重算。这样就配好了“车已经偏了，此时该怎么走”的示范。</dd></div><div><dt>数据怎么用</dt><dd>把合成的纠偏示范和真实驾驶记录混在一起，训练 DiffusionDrive 等规划器。规划器输入相机画面，学习预测示范给出的后续轨迹。</dd></div><div><dt>最终效果</dt><dd>在 NAVSIM v2 上，加入合成样本后，DiffusionDrive 在困难集 Navhard 的驾驶综合分从 27.5 升到 32.6（+5.1），常规集 Navtest 从 84.2 升到 85.9（+1.7）。收益主要体现在难题上。 <a href="https://openaccess.thecvf.com/content/CVPR2026/papers/Tian_SimScale_Learning_to_Drive_via_Real-World_Simulation_at_Scale_CVPR_2026_paper.pdf" target="_blank" rel="noopener noreferrer">CVPR 论文与评测结果 ↗</a></dd></div></dl>
+    
+    <figure><img alt="SimScale 图 2。先让自车驶离原路线，再通过回归原路线或另行规划为新位置计算示范轨迹。" width="2138" height="608" src="assets/figure-06.webp" loading="lazy" decoding="async"><figcaption><strong>SimScale 论文图 2</strong>左边改变自车路线，右边在新车位重新求示范轨迹。渲染的相机画面与这条新轨迹配成训练样本。 <a href="https://openaccess.thecvf.com/content/CVPR2026/papers/Tian_SimScale_Learning_to_Drive_via_Real-World_Simulation_at_Scale_CVPR_2026_paper.pdf#page=3" target="_blank" rel="noopener noreferrer">图源 ↗</a></figcaption></figure>
+    <details class="more"><summary>播放偏移恢复的官方动图</summary><figure><img loading="lazy" decoding="async" alt="生成样例 · 偏离原路线后怎样继续开。这是作者用规划器生成专家示范的一段场景。对照上面的方法图，可以看到一次扰动最终变成了怎样的连续驾驶样本。" src="assets/figure-07.gif"><figcaption><strong>生成样例 · 偏离原路线后怎样继续开</strong>这是作者用规划器生成专家示范的一段场景。对照上面的方法图，可以看到一次扰动最终变成了怎样的连续驾驶样本。 <a href="https://opendrivelab.com/SimScale/" target="_blank" rel="noopener noreferrer">图源 ↗</a></figcaption></figure></details>
+    
+  </article>
+
+  <article id="geniedrive" class="case">
+    <p class="case-kind">离线生成样本 · 团队预设对照 · CVPR 2026</p>
+    <h3>GenieDrive 在同一路口增删一辆车，生成各相机看到的变化</h3>
+    
+    <dl class="case-steps"><div><dt>从什么场景出发</dt><dd><span class="selection-type">团队预设</span>　从 nuScenes 的真实路口和三维布局出发。团队指定在哪儿加一辆车、删掉哪辆车，或者让自车从同一点分别直行、左转、右转。</dd></div><div><dt>怎么造数据</dt><dd>先画出每个时刻道路、自车和周车各占哪块空间，再从各相机的位置把这段变化变成视频。只在布局里改一次，同一辆车就会出现在各镜头对应的位置。</dd></div><div><dt>数据怎么用</dt><dd>论文用合成画面做质量检查。让已有的感知模型看视频，再把它认出的车和输入布局对照。论文没有用这些视频重新训练驾驶策略。</dd></div><div><dt>最终效果</dt><dd>同样用三维布局生成 8 帧视频，检测器在 UniScene 视频上的物体检测分数是 10.32，在 GenieDrive-S 视频上是 21.23（mAP）。这里换的是视频生成方法，分数反映物体有没有被画到位。 <a href="https://openaccess.thecvf.com/content/CVPR2026/papers/Yang_GenieDrive_Towards_Physics-Aware_Driving_World_Model_with_4D_Occupancy_Guided_CVPR_2026_paper.pdf#page=8" target="_blank" rel="noopener noreferrer">CVPR 论文的 8 帧对照 ↗</a></dd></div></dl>
+    
+    <figure><img alt="GenieDrive 方法图，先根据初始场景和驾驶控制生成未来三维布局，再用布局生成各相机视频。" width="1780" height="774" src="assets/figure-08.jpg" loading="lazy" decoding="async"><figcaption><strong>GenieDrive 官方方法图</strong>左侧给出行车起点和控制条件，中间得到随时间变化的三维布局，右侧生成同一场景的多视角画面。 <a href="https://huster-yzy.github.io/geniedrive_project_page/static/images/framework.jpg" target="_blank" rel="noopener noreferrer">图源 ↗</a></figcaption></figure>
+    <figure><img loading="lazy" decoding="async" alt="生成对照 · 同一起点直行、左转、右转。下方是共同的起始画面和三维布局，上方三组是改变走法后的布局与相机视图。先看路口空间怎样改变，再看不同镜头是否对应同一次转向。" src="assets/figure-09.jpg"><figcaption><strong>生成对照 · 同一起点直行、左转、右转</strong>下方是共同的起始画面和三维布局，上方三组是改变走法后的布局与相机视图。先看路口空间怎样改变，再看不同镜头是否对应同一次转向。 <a href="https://huster-yzy.github.io/geniedrive_project_page/" target="_blank" rel="noopener noreferrer">图源 ↗</a></figcaption></figure>
+    <p class="case-materials"><strong>公开样例能做到哪一步</strong>作者提供了增车、删车等预处理样例，以及几何和视频两部分的权重。只跑视频生成时，可以从现成样例开始，省去下载完整 nuScenes 和重新训练模型的步骤。 <a href="https://github.com/Huster-YZY/GenieDrive/blob/main/occ_render/README.md" target="_blank" rel="noopener noreferrer">编辑样例与推理说明 ↗</a>　<a href="https://huggingface.co/ANIYA673/GenieDrive" target="_blank" rel="noopener noreferrer">模型权重 ↗</a></p>
+  </article>
+
+  <article id="dream4drive" class="case">
+    <p class="case-kind">离线生成样本 · 团队预设目标 · ICLR 2026</p>
+    <h3>Dream4Drive 只加 420 个合成样本，看检测器能否认得更准</h3>
+    
+    <dl class="case-steps"><div><dt>从什么场景出发</dt><dd><span class="selection-type">团队预设</span>　团队从 nuScenes 随机选了 7 个有标注的街景，给 10 类物体各选一个三维模型，主动决定把它放在哪里。</dd></div><div><dt>怎么造数据</dt><dd>按真实道路的深度和遮挡关系，把同一件物体放进多个镜头。7 个街景和 10 个物体组成 70 段视频，每段取 6 个关键帧，得到 420 个自带类别、位置和尺寸标注的样本。</dd></div><div><dt>数据怎么用</dt><dd>把 420 个合成样本加入 nuScenes 的 28,130 个真实样本，用同样的训练轮数训练三维检测器。检测器看相机画面，要报出物体类别和位置。</dd></div><div><dt>最终效果</dt><dd>在 nuScenes 上，物体检测精度 mAP 从 34.5 升到 36.1，检测综合分 NDS 从 46.9 升到 47.8。这批合成数据不到真实样本数的 2%，单独加进去就测到了收益。 <a href="https://arxiv.org/pdf/2510.19195#page=7" target="_blank" rel="noopener noreferrer">论文表 1 ↗</a></dd></div></dl>
+    
+    <figure><img alt="从 DriveObj3D 选取物体，依照真实视频的几何条件插入，输出新的多相机带标注画面，训练检测和跟踪模型。" width="1780" height="1067" src="assets/figure-10.jpg" loading="lazy" decoding="async"><figcaption><strong>Dream4Drive 官方方法图</strong>从右上角的三维物体库开始，沿右侧把物体放进道路，再看左侧得到的新样本及其服务的检测、跟踪任务。 <a href="https://wm-research.github.io/Dream4Drive/static/images/overview.png" target="_blank" rel="noopener noreferrer">图源 ↗</a></figcaption></figure>
+    <figure><video controls playsinline preload="metadata" aria-label="生成样例 · 在车辆左后方加一个路锥" src="assets/figure-11.mp4"></video><figcaption><strong>生成样例 · 在车辆左后方加一个路锥</strong>项目页给出了要插入的物体和位置。播放时重点看左后方，观察自车经过时路锥出现在什么位置，以及相邻镜头怎样记录它。 <a href="https://wm-research.github.io/Dream4Drive/" target="_blank" rel="noopener noreferrer">原片 ↗</a></figcaption></figure>
+    <p class="case-materials">作者用现成生成器和 H200 合成这批数据，全流程不到 3 小时。官方仓库仍将完整模型和推理框架列为待发布。 <a href="https://arxiv.org/pdf/2510.19195#page=16" target="_blank" rel="noopener noreferrer">样本构造 ↗</a> <a href="https://github.com/wm-research/Dream4Drive" target="_blank" rel="noopener noreferrer">官方仓库 ↗</a></p>
+  </article>
+
+  <article id="drivedreamer4d" class="case">
+    <p class="case-kind">离线生成样本 · 团队预设替代路线 · CVPR 2025</p>
+    <h3>DriveDreamer4D 用视频补上没拍过的车位，再训练 4D 高斯街景</h3>
+    
+    <dl class="case-steps"><div><dt>从什么场景出发</dt><dd><span class="selection-type">团队预设</span>　从 Waymo 实车开过的路段出发。实车只拍过原路线，团队另选变道、加速或减速的走法，补出原来没拍到的视角。</dd></div><div><dt>怎么造数据</dt><dd>把道路地图和周车位置投到新路线上的相机视角，再用视频模型补出沿这条路线看过去会是什么样。最后得到同一条街的两组素材，一组是实拍，一组是生成的新视角。</dd></div><div><dt>数据怎么用</dt><dd>拿这些补出来的画面和原始照片一起训练同一路段的三维场景模型。然后把虚拟相机挪到另一条车道，检查从那里看过去，旁边的车还在不在，形状会不会扭曲。</dd></div><div><dt>最终效果</dt><dd>以 PVG 为重建模型，补过新视角后，新路线画面的 FID 相对降低了 32.1%。这个指标越低，生成画面的整体外观越接近真实照片。这里得到改善的是仿真街景的渲染质量。 <a href="https://drivedreamer4d.github.io/" target="_blank" rel="noopener noreferrer">论文与同路段视频对照 ↗</a></dd></div></dl>
+    
+    <figure><img alt="上方用视频生成器为新轨迹补出相机视角，下方把真实与合成观测共同用于动态高斯场景重建。" width="1780" height="1078" src="assets/figure-12.jpg" loading="lazy" decoding="async"><figcaption><strong>DriveDreamer4D 官方方法图</strong>上半部沿新路线生成补充画面，下半部把真实和合成观测一起用于高斯重建。视频生成和 3DGS 在这里各承担一步。 <a href="https://drivedreamer4d.github.io/img/framework.png" target="_blank" rel="noopener noreferrer">图源 ↗</a></figcaption></figure>
+    <figure><video controls playsinline preload="metadata" aria-label="变道视角 · 同一路段补视角前后" src="assets/figure-13.mp4"></video><figcaption><strong>变道视角 · 同一路段补视角前后</strong>同一套 PVG 重建方法、同一条变道路线，比较只用原始观测与加入视频生成视角后的渲染。按片中标签，对照变道时的车辆轮廓和道路边界。 <a href="https://drivedreamer4d.github.io/" target="_blank" rel="noopener noreferrer">原片 ↗</a></figcaption></figure>
+    <p class="case-materials">仓库提供编号 005 的预处理场景、检查点和渲染入口，可以从一个路段重跑对照。 <a href="https://github.com/GigaAI-research/DriveDreamer4D" target="_blank" rel="noopener noreferrer">单场景数据与权重 ↗</a></p>
+  </article>
+
+  <article id="spanvla" class="case"><p class="case-kind">离线 · 历史失败驱动 · 轨迹数据对照</p><h3>SpanVLA 从实车失误中学两件事：哪条路不该走，偏了以后怎么回来</h3><dl class="case-steps"><div><dt>从什么场景出发</dt><dd><span class="selection-type">历史失败驱动</span>　团队从早期实车测试记录里挑出表现不佳的驾驶片段，再取随后专家纠正的片段。这里按已经发生的失误选材，数据集在训练前就已整理好。</dd></div><div><dt>怎么造数据</dt><dd>相机画面沿用实拍。团队把记录中的次优走法整理为 3,000 个负样本，把专家的后续纠正整理为 3,000 个恢复样本，再与 30,000 个正样本组成 nuReasoning-NR。模型生成的是当前画面下可选的未来行驶轨迹。</dd></div><div><dt>数据怎么用</dt><dd>让 SpanVLA 看同一段驾驶记录，提出多条候选轨迹。遇到负样本，越贴近原来的次优轨迹就扣分；遇到恢复样本，越贴近专家纠正的轨迹就加分。团队把这两种反馈和常规驾驶评分一起用于强化微调。</dd></div><div><dt>最终效果</dt><dd>在 nuReasoning-NR 上，对比只用正样本的 SpanVLA 与加入负样本和恢复样本进行微调的版本，负样本场景得分从 65.1 升到 74.1，恢复场景从 56.1 升到 65.1，两类平均 PDMS 从 60.6 升到 69.6。 <a href="https://spanvla.github.io/" target="_blank" rel="noopener noreferrer">项目与结果 ↗</a></dd></div></dl><figure><img loading="lazy" alt="SpanVLA 作者展示的实车负样本与专家恢复样本" src="assets/figure-14.svg"><figcaption><strong>负样本和恢复样本怎样取材</strong>图中的道路画面来自实车记录。负样本保留当时的次优走法，恢复样本保留专家随后怎样纠正。 <a href="https://arxiv.org/abs/2604.19710" target="_blank" rel="noopener noreferrer">论文 ↗</a></figcaption></figure></article>
+  <article id="flywheel" class="case">
+    <p class="case-kind">离线按失败率造数 · 闭环沿用已有事件、补专家示范</p>
+    <h3>Failure-Driven Data Flywheel 让失败率决定下一批练什么</h3>
+    <h4 class="case-phase">离线补数据 · 按失败率决定下一轮练什么</h4>
+    <dl class="case-steps"><div><dt>从什么场景出发</dt><dd><span class="selection-type">团队定任务，失败率决定补多少</span>　从 nuScenes 实车路段出发。团队先定下遮挡后突然出现行人、停车标志路口礼让等任务。首轮各难度均匀造数，之后看模型在哪种条件下最容易失败，下一轮就多造那一档。</dd></div><div><dt>怎么造数据</dt><dd>以遮挡行人为例，用三维高斯重建街道，放入遮挡车，做成“有人走出”和“无人走出”的一对场景。改变行人出现的时机，就能控制反应时间。沿规则专家的路线出图，同时记下专家下一步怎么走。</dd></div><div><dt>数据怎么用</dt><dd>把每张合成画面和对应的专家轨迹一起喂给 AutoVLA、ReCogDrive 等模型，做模仿学习。有行人就学减速，配对的无行人样本则教模型继续通行。每轮训练后重测，失败率用于分配下一轮造数数量。</dd></div><div><dt>最终效果</dt><dd>做五轮后，在留出的遮挡行人测试集上，ReCogDrive 预测的轨迹在行人出现关键阶段的无碰撞率从 39.0% 升到 76.5%。这里按固定画面评估每次轨迹预测。 <a href="https://arxiv.org/html/2611.34698v1#S4.SS2" target="_blank" rel="noopener noreferrer">离线结果表 1 ↗</a></dd></div></dl>
+    
+    <figure><img alt="论文图 2，按模型在各个条件和难度下的失败率分配下一轮造数配额。" width="2040" height="638" src="assets/figure-15.png" loading="lazy" decoding="async"><figcaption><strong>Failure-Driven Data Flywheel 论文图 2</strong>任务先由团队指定，后续各类场景的数量由评测结果决定。 <a href="https://arxiv.org/html/2611.34698v1#S3.F2" target="_blank" rel="noopener noreferrer">图源 ↗</a></figcaption></figure>
+    <h4 class="case-phase">闭环补示范 · 从模型自己开到的位置练纠错</h4>
+    <dl class="case-steps"><div><dt>从什么场景出发</dt><dd><span class="selection-type">沿用已有事件，模型决定采到哪些新状态</span>　闭环实验沿用已造好的遮挡行人事件。起点仍从已有事件池取，车是否刹晚、最后停在哪里，由当前模型自己开出来。</dd></div><div><dt>怎么造数据</dt><dd>让当前模型接手开车，从它实际到达的位置重新渲染画面。规则专家在这些位置给出纠正轨迹，于是也能收集到专家正常驾驶时不会经过的偏差状态。</dd></div><div><dt>数据怎么用</dt><dd>从完成离线训练的模型继续练，用刚采到的“偏差位置的画面＋专家纠正轨迹”做模仿学习。练完后让模型自己开完整段，检验它能不能避开行人并通过冲突点。</dd></div><div><dt>最终效果</dt><dd>两轮闭环纠正后，ReCogDrive 在仿真里整段安全通过的比例从 42.9% 升到 85.9%。实车上则是另一种结果。三个版本各试 5 次，安全员无需刹车干预的次数分别为基础版 1 次、离线训练后 4 次、再做闭环训练后 2 次。 <a href="https://arxiv.org/html/2611.34698v1#S4.SS2" target="_blank" rel="noopener noreferrer">仿真表 2、实车表 5 ↗</a></dd></div></dl>
+    <p class="case-materials"><a href="https://arxiv.org/html/2611.34698v1#A2.SS7" target="_blank" rel="noopener noreferrer">附录 B.7 ↗</a></p>
+    <figure><img loading="lazy" decoding="async" alt="训练效果 · 同样训练步数，按失败率补数据有何不同。横轴是训练步数，纵轴是 ReCogDrive 在封存测试集关键时段的无碰撞率。看最右一组，持续按失败情况调整造数配额的方案达到 0.751。" src="assets/figure-16.png"><figcaption><strong>训练效果 · 同样训练步数，按失败率补数据有何不同</strong>横轴是训练步数，纵轴是 ReCogDrive 在封存测试集关键时段的无碰撞率。看最右一组，持续按失败情况调整造数配额的方案达到 0.751。 <a href="https://arxiv.org/html/2611.34698v1#S4.F3" target="_blank" rel="noopener noreferrer">图源 ↗</a></figcaption></figure>
+    
+  </article>
+</section>
+
+
+
+<section id="cases-online" aria-labelledby="online-title" class="case-group">
+  <h2 id="online-title">闭环画面怎样用于试驾和后训练</h2>
+
+  <article id="causaldrive" class="case">
+    <p class="case-kind">在线闭环交互 · 团队预设周车反应 · ECCV 2026</p>
+    <h3>CausalDrive 固定路口，分别让对方抢行或礼让</h3>
+    
+    <dl class="case-steps"><div><dt>从什么场景出发</dt><dd><span class="selection-type">团队预设</span>　团队选取 nuPlan 实车交互和 CARLA 构造的危险情形。在同一路口固定自车走法，分别设定旁车礼让或抢行，检验策略会怎样应对。</dd></div><div><dt>怎么造数据</dt><dd>从路口前视图开始，根据自车动作和指定的旁车行为生成后续画面。驾驶策略如果减速或继续前进，后续画面也会随之改变。</dd></div><div><dt>数据怎么用</dt><dd>测试时让 UniAD 等规划器看生成画面、决定是否前进，再观察对方怎么反应。训练时让另一个模型看完整段试驾视频并打分，规划器用强化学习提高能拿到高分的走法的概率。</dd></div><div><dt>最终效果</dt><dd>经过这种强化学习的规划器，在 NAVSIM 上拿到 90.7 分（PDMS），同表列出的 DiffusionDrive 为 88.1 分。这是不同方法在同一评测上的成绩。表中没有单独量出换成合成视频贡献了几分。 <a href="https://arxiv.org/html/2606.15341v1#S5.SS4" target="_blank" rel="noopener noreferrer">闭环评测与训练结果 ↗</a></dd></div></dl>
+    
+    <figure><img alt="上半部比较同一初始状态下周车礼让和抢行的反应，下半部展示可交互驾驶、闭环评测及视频奖励训练。" width="1780" height="861" src="assets/figure-17.jpg" loading="lazy" decoding="async"><figcaption><strong>CausalDrive 论文图 1</strong>上半部固定自车走法，展示周车的两种反应。下半部画出这些新画面怎样进入闭环评测和强化学习。 <a href="https://arxiv.org/html/2606.15341v1#S1.F1" target="_blank" rel="noopener noreferrer">图源 ↗</a></figcaption></figure>
+    <p class="case-materials"><strong>公开实验的算力和材料</strong>论文报告前视画面生成在单张 A100 上达到每秒 12.4 帧，这是推理速度。作者公开了交互对照和视频奖励的实验，论文与项目负责人主页尚未提供完整生成权重的下载入口。 <a href="https://link.springer.com/chapter/10.1007/978-3-032-37010-5_8" target="_blank" rel="noopener noreferrer">ECCV 论文 ↗</a>　<a href="https://arxiv.org/html/2606.15341v1#S5.SS4" target="_blank" rel="noopener noreferrer">闭环与训练实验 ↗</a></p>
+  </article>
+
+  <article id="drivearena" class="case">
+    <p class="case-kind">在线闭环交互 · 团队预设路线与车流 · ICCV 2025</p>
+    <h3>DriveArena 在同一路线上换驾驶策略，看谁真正开得过去</h3>
+    
+    <dl class="case-steps"><div><dt>从什么场景出发</dt><dd><span class="selection-type">团队预设</span>　团队在波士顿和新加坡的道路地图上指定路线和初始车流。VAD 和 UniAD 跑相同路线，过程中出现的失败记作测试结果。</dd></div><div><dt>怎么造数据</dt><dd>交通仿真器计算自车和周车的新位置，World Dreamer 按这些位置生成多相机画面。驾驶策略选好轨迹后，仿真器执行它，再从新的位置出图。</dd></div><div><dt>数据怎么用</dt><dd>让已经训练好的 VAD 和 UniAD 跑指定路线。先给它们固定画面，逐步评价规划。再让它们实际接管仿真车，每一步自己决定下一步会看到什么。</dd></div><div><dt>最终效果</dt><dd>VAD 的平均驾驶分从固定画面评测的 0.683 降到闭环试驾的 0.534。看录像时，上一步走偏后下一帧仍在原路上。接管后，这个偏差会一路累积。作者展示了开上中央绿化带、转弯没转完等失败。 <a href="https://openaccess.thecvf.com/content/ICCV2025/papers/Yang_DriveArena_A_Closed-loop_Generative_Simulation_Platform_for_Autonomous_Driving_ICCV_2025_paper.pdf#page=8" target="_blank" rel="noopener noreferrer">ICCV 论文的开环与闭环对照 ↗</a></dd></div></dl>
+    
+    <figure><img alt="交通仿真器更新车流，World Dreamer 从道路和物体布局生成相机图像，驾驶策略输出轨迹并反馈给仿真器。" width="1206" height="794" src="assets/figure-18.jpg" loading="lazy" decoding="async"><figcaption><strong>DriveArena 官方流程图</strong>左边更新道路上的车辆，右上把布局画成相机图像，右下的驾驶策略输出轨迹。沿回到左边的箭头就能看清下一帧由谁决定。 <a href="https://pjlab-adg.github.io/DriveArena/static/images/pipeline_2.png" target="_blank" rel="noopener noreferrer">图源 ↗</a></figcaption></figure>
+    <figure><img loading="lazy" decoding="async" alt="闭环试驾 · UniAD 一次失败的前后两秒。对照第 18 秒和第 20 秒的相机画面，以及右边的俯视轨迹。它们记录了策略自己的决定如何改变接下来看到的场景。" src="assets/figure-19.png"><figcaption><strong>闭环试驾 · UniAD 一次失败的前后两秒</strong>对照第 18 秒和第 20 秒的相机画面，以及右边的俯视轨迹。它们记录了策略自己的决定如何改变接下来看到的场景。 <a href="https://pjlab-adg.github.io/DriveArena/" target="_blank" rel="noopener noreferrer">图源 ↗</a></figcaption></figure>
+    <p class="case-materials"><strong>公开路线上可以换策略重跑</strong>官方仓库提供仿真代码、预训练画面生成权重和接入驾驶策略的说明。论文采用波士顿和新加坡的指定路线，公开演示能对应到具体的转弯和偏航过程。 <a href="https://github.com/PJLab-ADG/DriveArena" target="_blank" rel="noopener noreferrer">代码、权重与场景 ↗</a>　<a href="https://pjlab-adg.github.io/DriveArena/" target="_blank" rel="noopener noreferrer">路线与失败演示 ↗</a></p>
+  </article>
+
+  <article id="waymo" class="case">
+    <p class="case-kind">在线闭环交互 · 团队指定测试情形</p>
+    <h3>Waymo World Model 让驾驶系统在同一起点尝试另一种走法</h3>
+    
+    <dl class="case-steps"><div><dt>从什么场景出发</dt><dd><span class="selection-type">团队挑选测试事件</span>　团队可从车队记录的险情起步，也可以选一段普通行车视频，覆盖车队没采到的道路。官方展示的两个起点是遇到逆行来车的真实事件，以及一段挪威公路录像。</dd></div><div><dt>怎么造数据</dt><dd>基于 Genie 3 的驾驶世界模型按指定的自车路线、周车或信号灯状态生成相机画面和激光雷达点云。从普通录像出发时，它还能把画面转换成 Waymo 车载传感器的视角。下方视频展示的是挪威路段的转换。</dd></div><div><dt>数据怎么用</dt><dd>把模拟相机和激光雷达接给 Waymo Driver。在实车已经礼让过的路口，可以让同一套驾驶系统尝试继续走，看另一种决定会遇到什么。</dd></div><div><dt>最终效果</dt><dd>官方公开了一次逆行来车试驾。开头来自真实事件，切换到生成的传感器数据后，Waymo Driver 完成了避让。这次发布展示了具体驾驶过程，没有公布这类场景跑多次的通过率。 <a href="https://waymo.com/blog/2026/02/the-waymo-world-model-a-new-frontier-for-autonomous-driving-simulation/" target="_blank" rel="noopener noreferrer">官方逆行来车试驾 ↗</a></dd></div></dl>
+    
+    <figure class="video"><video width="853" height="786" controls playsinline preload="metadata" aria-label="Waymo 挪威行车视频转换演示" src="assets/figure-20.webm#t=0.001"></video><figcaption><strong>Waymo 官方演示 · 挪威</strong>普通相机拍摄的行车视频，以及模型转换出的 Waymo 传感器画面。 <a href="https://waymo.com/blog/2026/02/the-waymo-world-model-a-new-frontier-for-autonomous-driving-simulation/#converting-dashc" target="_blank" rel="noopener noreferrer">官方出处 ↗</a></figcaption></figure>
+  </article>
+
+  <article id="dreamstream" class="case">
+    <p class="case-kind">在线闭环交互 · 团队预设对照</p>
+    <h3>DreamStream 把天气和周车行为分开测</h3>
+    
+    <dl class="case-steps"><div><dt>从什么场景出发</dt><dd><span class="selection-type">团队预设对照</span>　从 NAVSIM 的 421 个 Navhard 困难场景出发。它们是预先选定的测试题。团队保留同一批起点，分别改变周车行为或天气，便于追查是什么让某个策略失手。</dd></div><div><dt>怎么造数据</dt><dd>仿真器先算出自车和周车的新位置，视频模型按新布局生成相机画面。改周车时让指定车辆主动制造冲突，改天气时则在相同场景上更换光照、天气或路面外观。</dd></div><div><dt>数据怎么用</dt><dd>让包括 DiffusionDrive 在内的规划器分别跑完基准场景、危险交互和 13 种光照、天气与路面外观。对照同一策略在哪组丢分，再检查它当时提出了哪些走法、最后选了哪条。</dd></div><div><dt>最终效果</dt><dd>改变光照和一般天气时，策略表现变化较小。一旦路面细节被遮住，驾驶分数就会下降。让旁车主动制造冲突时，还发现了另一类失败。有时模型已经想出可行走法，却给更差的走法打了更高的分。 <a href="https://vail.cs.ucla.edu/DreamStream/" target="_blank" rel="noopener noreferrer">Navhard-CL 的两组对照 ↗</a></dd></div></dl>
+    
+    <figure><img alt="DreamStream 图 2。物理模拟器、视频模型、驾驶策略依次提供布局、相机帧和新动作。" width="1738" height="540" src="assets/figure-21.webp" loading="lazy" decoding="async"><figcaption><strong>DreamStream 论文图 2</strong>交通仿真器更新自车和周车的位置，生成器还原该视角的画面，驾驶策略依据新画面决定下一步。 <a href="https://arxiv.org/pdf/2609.26792#page=4" target="_blank" rel="noopener noreferrer">图源 ↗</a></figcaption></figure>
+  <figure><img loading="lazy" decoding="async" alt="闭环试驾 · 同一策略在路口连续规划。作者记录了 Navhard-Base 一次路口试驾。蓝色区域标出规划走向，连续画面展示自车执行动作后，下一步又从哪里开始看路。" src="assets/figure-22.jpg"><figcaption><strong>闭环试驾 · 同一策略在路口连续规划</strong>作者记录了 Navhard-Base 一次路口试驾。蓝色区域标出规划走向，连续画面展示自车执行动作后，下一步又从哪里开始看路。 <a href="https://vail.cs.ucla.edu/DreamStream/" target="_blank" rel="noopener noreferrer">图源 ↗</a></figcaption></figure>
+    </article>
+
+
+  <article id="xworld" class="case">
+    <p class="case-kind">在线闭环交互 · 预设对照，也可重测旧版失败</p>
+    <h3>X-World 1.6 把旧版 VLA 失手的路口留给新版重考</h3>
+    
+    <dl class="case-steps"><div><dt>从什么场景出发</dt><dd><span class="selection-type">团队预设，也按历史失败复测</span>　小鹏可以先指定一个路口和施工、天气等条件，也可以挑上一版 VLA 处理不好的具体地点，让新版从同一时刻重开。后一种选景由真实出现过的问题决定。</dd></div><div><dt>怎么造数据</dt><dd>用同地影像、点云或三维高斯固定建筑和道路，再生成周车、天气和自车换走法后的画面。这样想测雨天时，红绿灯的位置和路口形状还能保持一致。</dd></div><div><dt>数据怎么用</dt><dd>把同一时空点留给不同版本的 VLA 重考。论文还固定驾驶策略，对比它在 X-World 1.0 和 1.6 中的行为，检查原本的错误能否在仿真里重现。研发时也可以让同一策略反复试开，给强化学习收集不同走法和后果。</dd></div><div><dt>最终效果</dt><dd>人工逐案对照后，1.6 在 19% 的案例里比 1.0 更贴近原来的失败表现，77.4% 相当，3.6% 更差。这里量到的是仿真能否重现旧问题。新版 VLA 实际修好了其中多少，团队没有公布。 <a href="https://arxiv.org/html/2611.00596v1" target="_blank" rel="noopener noreferrer">1.6 技术报告表 4 ↗</a> <a href="https://www.xiaopeng.com/tech_research/5622.html" target="_blank" rel="noopener noreferrer">小鹏的研发用法 ↗</a></dd></div></dl>
+    
+    <figure><img alt="X-World 图 8。上半组对照实车原地等待和模拟自车绕行，下半组对照正常直行和加入遮挡骑行者后的画面。" width="1578" height="748" src="assets/figure-23.webp" loading="lazy" decoding="async"><figcaption><strong>X-World 基础版论文图 8</strong>上半组改变自车走法，下半组加入从遮挡处出现的骑行者。1.6 在此基础上加强了同一地点的复现与控制。 <a href="https://arxiv.org/html/2603.19979v1#S6.SS1" target="_blank" rel="noopener noreferrer">图源 ↗</a></figcaption></figure>
+    <details class="more"><summary>查看 X-World 基础版的多相机生成方法图</summary><figure><img alt="X-World 方法图。多相机图像经过编码，结合自车动作与场景条件生成后续各镜头画面。" width="2035" height="456" src="assets/figure-24.webp" loading="lazy" decoding="async"><figcaption><strong>X-World 基础版论文图 2</strong>历史多相机画面和驾驶动作决定后续各个镜头的观测。 <a href="https://arxiv.org/html/2603.19979v1/xworld_v1_cropped.png" target="_blank" rel="noopener noreferrer">图源 ↗</a></figcaption></figure></details>
+  </article>
+
+  <article id="worldengine" class="case">
+    <p class="case-kind">在线闭环交互 · 从模型失败选路段</p>
+    <h3>World Engine 从一次预测失败造出多次可学习的试驾</h3>
+    
+    <dl class="case-steps"><div><dt>从什么场景出发</dt><dd><span class="selection-type">失败驱动</span>　基础规划器先在 nuPlan 的实车日志上预测轨迹。团队把轨迹放回原来的交通记录里，筛出会碰撞或驶离道路的片段，用这些失败决定接下来重建哪些路段。</dd></div><div><dt>怎么造数据</dt><dd>用三维高斯重建道路与可移动车辆，再让行为模型改变周车的切入、汇入等动作。规划器在同一难点上多开几次，每次都从它实际开到的位置渲染相机画面，得到几段走法和后果不同的驾驶经历。</dd></div><div><dt>数据怎么用</dt><dd>收集每段试驾的画面、动作和行驶结果。碰撞、越界会扣分，安全通行和前进能得到奖励。团队用这些奖励做强化学习，把难例试驾和实车数据一起用于规划器后训练。</dd></div><div><dt>最终效果</dt><dd>在留出的 nuPlan 困难场景里，基础模型有 73.66% 的试驾能在 4 秒内保持无碰撞、不越界。用难例试驾训练后是 77.96%，训练时再让周车变换走法后是 88.89%。在华为 ADS 的另一组验证中，上海约 200 公里的三次路测里，基础版出现 1 次安全接管，后训练版为 0 次。 <a href="https://arxiv.org/html/2606.19836v1#S4" target="_blank" rel="noopener noreferrer">困难场景表 1 与华为实车试验 ↗</a></dd></div></dl>
+    
+    <figure><img alt="WorldEngine 图 1e，从实车日志和基础模型开始，找长尾事件，生成变体，后训练并验证。" width="2500" height="518" src="assets/figure-25.webp" loading="lazy" decoding="async"><figcaption><strong>World Engine 论文图 1e</strong>基础规划器从实车日志里挑出难例。团队在重建的街景中生成交互经历，用它们做后训练和验证。 <a href="https://raw.githubusercontent.com/OpenDriveLab/opendrivelab.github.io/refs/heads/master/WorldEngine/imgs/pipeline.png" target="_blank" rel="noopener noreferrer">图源 ↗</a></figcaption></figure>
+    <figure><img loading="lazy" decoding="async" alt="同场复测 · 后训练前后能否通过。每组对照都是同一类高风险交互。沿着 FAIL、PASS 标记比较相机画面和右侧轨迹，可以看到基础策略与后训练策略分别把车开到了哪里。" src="assets/figure-26.png"><figcaption><strong>同场复测 · 后训练前后能否通过</strong>每组对照都是同一类高风险交互。沿着 FAIL、PASS 标记比较相机画面和右侧轨迹，可以看到基础策略与后训练策略分别把车开到了哪里。 <a href="https://opendrivelab.com/WorldEngine/" target="_blank" rel="noopener noreferrer">图源 ↗</a></figcaption></figure>
+    
+  </article>
+  <a class="back" href="#catalog">返回代表工作总表 ↑</a>
+</section>
+
+  </div>
+</main>
+<footer>
+  <div class="reading foot-inner"><p>资料截至 2026 年 12 月 1 日。收录实际生成驾驶相机画面、多视角视频，或从三维场景渲染驾驶观测的工作。另列 SpanVLA 作为使用实拍图像、仅生成规划轨迹的对照。发表与开放情况以各行所链接的一手资料为准。</p><a href="#top">回到开头 ↑</a></div>
+</footer>
+<script>(() => {
+  const form = document.getElementById('filters');
+  const mode = document.getElementById('mode');
+  const selection = document.getElementById('selection');
+  const technology = document.getElementById('technology');
+  const query = document.getElementById('query');
+  const count = document.getElementById('row-count');
+  const reset = document.getElementById('reset');
+  const empty = document.getElementById('empty');
+  const frame = document.querySelector('.table-scroll');
+
+  const normalize = value => value.normalize('NFKC').toLowerCase().replace(/[\s·/／–—-]+/g, '');
+  const entries = Array.from(document.querySelectorAll('#work-table tbody tr'), row => ({
+    row,
+    stages: row.dataset.stages.split(' ').map(stage => stage.split('-')),
+    technologies: row.dataset.tech.split(' '),
+    text: normalize(row.textContent)
+  }));
+
+  function refresh() {
+    const terms = query.value.trim().split(/\s+/u).map(normalize).filter(Boolean);
+    let shown = 0;
+    for (const entry of entries) {
+      const stageMatches = entry.stages.some(([interaction, origin]) =>
+        (mode.value === 'all' || interaction === mode.value) &&
+        (selection.value === 'all' || origin === selection.value)
+      );
+      const techMatches = technology.value === 'all' || entry.technologies.includes(technology.value);
+      const visible = stageMatches && techMatches && terms.every(term => entry.text.includes(term));
+      entry.row.hidden = !visible;
+      if (visible) shown += 1;
+    }
+    count.textContent = '显示 ' + shown + ' / ' + entries.length + ' 项';
+    reset.hidden = !query.value && [mode, selection, technology].every(field => field.value === 'all');
+    empty.hidden = shown > 0;
+    frame.scrollTop = 0;
+  }
+
+  form.addEventListener('input', refresh);
+  form.addEventListener('change', refresh);
+  form.addEventListener('submit', event => event.preventDefault());
+  form.addEventListener('reset', () => requestAnimationFrame(refresh));
+  form.hidden = false;
+  refresh();
+
+  if (typeof ResizeObserver === 'function') {
+    const note = document.querySelector('.scroll-note');
+    const watchWidth = new ResizeObserver(() => {
+      note.style.display = frame.scrollWidth > frame.clientWidth ? 'block' : 'none';
+    });
+    watchWidth.observe(frame);
+    watchWidth.observe(document.getElementById('work-table'));
+  }
+})();
+
+</script>
+</body>
+</html>
