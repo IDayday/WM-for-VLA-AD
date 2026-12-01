@@ -1,0 +1,431 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>两个 baseline：结果与开发进展</title><style>body{font:16px/1.65 system-ui,sans-serif;color:#162634;background:#f6f8fa;max-width:1120px;margin:auto;padding:30px}h1{font-size:28px}table{border-collapse:collapse;background:white;width:100%;margin:15px 0}th,td{padding:9px 13px;border-bottom:1px solid #dbe2e8;text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}th{background:#e6eef5}.scroll{overflow:auto}p,li{max-width:1050px}.note{padding:15px 20px;background:white;border-left:4px solid #2977a4}code,pre{font:13px/1.5 monospace}details{background:white;padding:15px}pre{overflow:auto;white-space:pre-wrap;word-break:break-word}</style><h1>两个 baseline：现有结果与开发进展</h1><p>更新时间（北京）：2026-12-01T14:38:05.568150+08:00</p><p class="note">P、E 是分别训练的两个选择器目标，不要求同一权重同时达标。全部为单个原始检查点；没有参数平均。Navtest 每个分数均为完整 12146 场景。E 路线候选监督：Qwen-E：旧稀疏V2真值；Alpamayo-E：旧稀疏V2真值。</p><h2>完整 Navtest 与分项</h2><div class="scroll"><table><thead><tr><th>指标</th><th>Qwen-P</th><th>Alpamayo-P</th><th>Qwen-E</th><th>Alpamayo-E</th></tr></thead><tbody><tr><td>Navtest V1 PDMS</td><td>92.18</td><td>92.65</td><td>89.07</td><td>88.75</td></tr><tr><td>Navtest V2 EPDMS</td><td>84.69</td><td>83.16</td><td>89.04</td><td>87.91</td></tr><tr><td>V2 无责任碰撞</td><td>96.86</td><td>97.37</td><td>98.48</td><td>97.97</td></tr><tr><td>V2 可行驶区域</td><td>98.49</td><td>98.30</td><td>97.92</td><td>98.22</td></tr><tr><td>V2 进展</td><td>93.34</td><td>91.70</td><td>88.65</td><td>87.89</td></tr><tr><td>V2 TTC</td><td>96.53</td><td>97.42</td><td>98.36</td><td>98.06</td></tr><tr><td>V2 车道保持</td><td>89.60</td><td>89.76</td><td>93.89</td><td>93.17</td></tr><tr><td>V2 历史舒适性</td><td>97.64</td><td>97.40</td><td>98.19</td><td>98.27</td></tr><tr><td>V2 相邻计划舒适性 EC</td><td>59.46</td><td>45.22</td><td>78.71</td><td>73.58</td></tr></tbody></table></div><h2>其他数据集</h2><div class="scroll"><table><thead><tr><th>指标</th><th>Qwen-P</th><th>Alpamayo-P</th><th>Qwen-E</th><th>Alpamayo-E</th></tr></thead><tbody><tr><td>Navhard stage1（450）</td><td>75.48</td><td>72.44</td><td>待评测</td><td>待评测</td></tr><tr><td>Navhard stage2（5462）</td><td>42.45</td><td>47.07</td><td>待评测</td><td>待评测</td></tr><tr><td>Navhard 总分</td><td>33.88</td><td>34.43</td><td>待评测</td><td>待评测</td></tr><tr><td>Navsafe DS（280）</td><td>69.04</td><td>71.93</td><td>待评测</td><td>待评测</td></tr><tr><td>Navsafe 成功率</td><td>57.14</td><td>56.43</td><td>待评测</td><td>待评测</td></tr><tr><td>Navsafe 舒适性</td><td>91.46</td><td>85.78</td><td>待评测</td><td>待评测</td></tr><tr><td>HUGSIM HDS（compat436）</td><td>33.95</td><td>34.88</td><td>待评测</td><td>待评测</td></tr><tr><td>HUGSIM HDS（fixed416）</td><td>32.58</td><td>33.29</td><td>待评测</td><td>待评测</td></tr></tbody></table></div><p>已完成全部五项评测的P模型：Qwen-P、Alpamayo-P。Navsafe 表内分数仅在280场景完整结束后显示；排除数及原始结果路径见下方JSON。</p><p>Navhard 按 stage1 场景组，先将其 stage1 分数乘以该组加权 stage2 分数，再按官方聚合器求均值；总分不是表中两个全局均值直接相乘。HUGSIM compat436 包含公开版本兼容修复，不能当作未修改配置的官方436分数；同时单列 fixed416。待评测或未完成项不提供部分均分。</p><h2>相比最早基线，有证据支持什么</h2><ul><li>Qwen 的纯语义基线完整 PDMS 90.70，当前 92.18；Alpamayo 初始 joint2k 为86.96，当前92.65。后者同时改变了步数、训练阶段和目标，不能把总增益归给单个模块。</li><li>同源同预算 Qwen 原生视觉特征融合：90.6963→91.2366（+0.5403，按log配对95%区间[0.0208,1.0616]）；视觉语义融合有正面证据。</li><li>同源5k joint 对照中，Qwen 增加高质量候选几何监督：91.4268→91.9681（+0.5413，区间[0.2161,0.8767]）。温和的优质轨迹几何监督有效，不是通过评分回归损失直接更新G。</li><li>Alpamayo 同一G2k、同一1k scorer预算，监督式选择 regret：90.1337→91.0743（+0.9406，区间[0.6496,1.2399]）。它使用真实评分标签，不是RL。</li><li>冻结G后继续优化S带来更高已测分数；Qwen最近这一步+0.2019的区间仍跨0，不把它当作已确认的普适增益。Alpamayo的短训S路线已超过92，不再机械等待100k。</li><li>额外 hard-pair、source-HQ保留、生成器hidden特征输入S、MoT的小规模试验没有一致的独立增益证据，当前正式主线保持Query，不把这些都算成已生效改进。</li></ul><h2>当前开发与纠正</h2><p>PDMS joint 已对同一次前向的全部64候选做原生评分和监督，WTA仅限制G几何匹配；top-k只用于辅助排序。EPDMS旧稀疏候选方案已停止扩展，新流程补齐每个可评分场景全部64条原生真值，复用已提交真值和已有EC64矩阵。13个原生不可评分场景保留明确缺失，不伪造零分。先完成训练集内固定4096场景窗口的全64补标用于快速验证，同时继续补齐全量；4096是本轮后续试验数据量，父模型已训练完整103288场景。尚未启动共享梯度新结构的训练。</p><p>下一轮重点比较：当前G/S私有适配器、共享场景适配器接收两类监督、共享适配器只接收指定评分分项梯度。所有对照保持坐标stop-gradient、全64真值和相同训练预算。持续开发以Navtest为先；最新中期E检查点不额外挤占其他三个昂贵数据集的评测资源。</p><details><summary>原始权重、结果路径和完整分项 JSON</summary><pre>{
+  &quot;observed_unix&quot;: 1796107085.5681498,
+  &quot;observed_Beijing&quot;: &quot;2026-12-01T14:38:05.568150+08:00&quot;,
+  &quot;models&quot;: [
+    {
+      &quot;model&quot;: &quot;Qwen-P&quot;,
+      &quot;variant&quot;: &quot;formal_fixedG100k_full103288_scorer2k_regret03_20261130&quot;,
+      &quot;step&quot;: 101000,
+      &quot;benchmarks&quot;: {
+        &quot;navtest_v1&quot;: {
+          &quot;status&quot;: &quot;passed&quot;,
+          &quot;queue_state&quot;: &quot;complete&quot;,
+          &quot;result_file&quot;: &quot;/mnt/project/DriveVLA-M0/artifacts/qwen_drive_64_wta_20261128/formal_fixedG100k_full103288_scorer2k_regret03_20261130/evaluations/step_101000/navtest_v1/VALIDATION.json&quot;,
+          &quot;scenes_valid&quot;: 12146,
+          &quot;scenes_expected&quot;: 12146,
+          &quot;full_dataset&quot;: true,
+          &quot;protocol&quot;: &quot;canonical full-reference NAVSIM V1; executed eight0.5s poses; forty0.1s tracking; all requested scenes retained&quot;,
+          &quot;metrics100&quot;: {
+            &quot;no_at_fault_collisions&quot;: 98.16812119216203,
+            &quot;drivable_area_compliance&quot;: 98.49333113782315,
+            &quot;ego_progress&quot;: 89.81303855552501,
+            &quot;time_to_collision_within_bound&quot;: 94.21208628355015,
+            &quot;comfort&quot;: 99.95883418409352,
+            &quot;driving_direction_compliance&quot;: 94.54552939239255,
+            &quot;score&quot;: 92.1823780080086
+          }
+        },
+        &quot;navtest_v2&quot;: {
+          &quot;status&quot;: &quot;passed&quot;,
+          &quot;queue_state&quot;: &quot;complete&quot;,
+          &quot;result_file&quot;: &quot;/mnt/project/DriveVLA-M0/artifacts/qwen_drive_64_wta_20261128/formal_fixedG100k_full103288_scorer2k_regret03_20261130/evaluations/step_101000/navtest_v2/VALIDATION.json&quot;,
+          &quot;scenes_valid&quot;: 12146,
+          &quot;scenes_expected&quot;: 12146,
+          &quot;full_dataset&quot;: true,
+          &quot;protocol&quot;: &quot;official NAVSIM V2 one-stage EPDMS; reactive policy; human filter; official adjacent EC helpers; no two-stage PCL&quot;,
+          &quot;metrics100&quot;: {
+            &quot;no_at_fault_collisions&quot;: 96.86316482792688,
+            &quot;drivable_area_compliance&quot;: 98.49333113782315,
+            &quot;driving_direction_compliance&quot;: 97.15955870245348,
+            &quot;traffic_light_compliance&quot;: 99.38251276140294,
+            &quot;ego_progress&quot;: 93.34393969073487,
+            &quot;time_to_collision_within_bound&quot;: 96.53383830067513,
+            &quot;lane_keeping&quot;: 89.60151490202536,
+            &quot;history_comfort&quot;: 97.63708216696855,
+            &quot;two_frame_extended_comfort&quot;: 59.462151394422314,
+            &quot;score&quot;: 84.6893384262244
+          }
+        },
+        &quot;navhard&quot;: {
+          &quot;status&quot;: &quot;passed&quot;,
+          &quot;queue_state&quot;: &quot;complete&quot;,
+          &quot;result_file&quot;: &quot;/mnt/project/DriveVLA-M0/artifacts/qwen_drive_64_wta_20261128/formal_fixedG100k_full103288_scorer2k_regret03_20261130/evaluations/step_101000/navhard/VALIDATION.json&quot;,
+          &quot;scenes_valid&quot;: 5912,
+          &quot;scenes_expected&quot;: 5912,
+          &quot;full_dataset&quot;: true,
+          &quot;protocol&quot;: &quot;unchanged official NavHard two-stage reactive EPDMS and SceneAggregator; groupwise weighted stage2 multiplied with its corresponding stage1 before averaging&quot;,
+          &quot;metrics100&quot;: {
+            &quot;extended_pdm_score_stage_one&quot;: 75.47612974602838,
+            &quot;extended_pdm_score_stage_two&quot;: 42.45100306904861,
+            &quot;extended_pdm_score_combined&quot;: 33.87810877388459
+          },
+          &quot;stage_one_scenes&quot;: 450,
+          &quot;stage_two_scenes&quot;: 5462
+        },
+        &quot;navsafe&quot;: {
+          &quot;status&quot;: &quot;passed&quot;,
+          &quot;queue_state&quot;: &quot;complete&quot;,
+          &quot;result_file&quot;: &quot;/mnt/project/DriveVLA-M0/artifacts/qwen_drive_64_wta_20261128/formal_fixedG100k_full103288_scorer2k_regret03_20261130/evaluations/step_101000/navsafe/VALIDATION.json&quot;,
+          &quot;scenes_valid&quot;: 280,
+          &quot;scenes_expected&quot;: 280,
+          &quot;full_dataset&quot;: true,
+          &quot;protocol&quot;: &quot;official NavSafe benchmark; auto edits; native NuRec; seed0; replan5frames at10Hz; official scored/excluded accounting&quot;,
+          &quot;metrics100&quot;: {
+            &quot;driving_score&quot;: 69.04378214285714,
+            &quot;success_rate&quot;: 57.14285714285714,
+            &quot;comfort&quot;: 91.46200716845878
+          },
+          &quot;scored&quot;: 280,
+          &quot;excluded&quot;: 0
+        },
+        &quot;hugsim&quot;: {
+          &quot;status&quot;: &quot;passed&quot;,
+          &quot;queue_state&quot;: &quot;complete&quot;,
+          &quot;result_file&quot;: &quot;/mnt/project/DriveVLA-M0/artifacts/qwen_drive_64_wta_20261128/formal_fixedG100k_full103288_scorer2k_regret03_20261130/evaluations/step_101000/hugsim/VALIDATION.json&quot;,
+          &quot;scenes_valid&quot;: 436,
+          &quot;scenes_expected&quot;: 436,
+          &quot;full_dataset&quot;: true,
+          &quot;protocol&quot;: &quot;compat436_with_fixed416_subset&quot;,
+          &quot;metrics100&quot;: {
+            &quot;nc&quot;: 63.79113574644559,
+            &quot;dac&quot;: 91.66885599574628,
+            &quot;ttc&quot;: 57.10640303908649,
+            &quot;c&quot;: 81.38938133436481,
+            &quot;pdms&quot;: 51.51259873412406,
+            &quot;rc&quot;: 47.5529289314468,
+            &quot;hdscore&quot;: 33.953615999055984
+          },
+          &quot;fixed416_metrics100&quot;: {
+            &quot;nc&quot;: 63.04967833682238,
+            &quot;dac&quot;: 91.30300484887862,
+            &quot;ttc&quot;: 56.48062874563834,
+            &quot;c&quot;: 80.6350710229493,
+            &quot;pdms&quot;: 50.5497416240376,
+            &quot;rc&quot;: 45.850239403862616,
+            &quot;hdscore&quot;: 32.57611050492404
+          }
+        }
+      },
+      &quot;scorer_candidate_supervision&quot;: &quot;all64_PDMS&quot;
+    },
+    {
+      &quot;model&quot;: &quot;Alpamayo-P&quot;,
+      &quot;variant&quot;: &quot;formal_Alpamayo2Edge_fixedG2k_Sregret03_hardPair05_oneEpoch_full103288_20261130&quot;,
+      &quot;step&quot;: 6228,
+      &quot;benchmarks&quot;: {
+        &quot;navtest_v1&quot;: {
+          &quot;status&quot;: &quot;passed&quot;,
+          &quot;queue_state&quot;: &quot;complete&quot;,
+          &quot;result_file&quot;: &quot;/mnt/project/DriveVLA-M0/artifacts/qwen_drive_64_wta_20261128/formal_Alpamayo2Edge_fixedG2k_Sregret03_hardPair05_oneEpoch_full103288_20261130/evaluations/step_006228/navtest_v1/VALIDATION.json&quot;,
+          &quot;scenes_valid&quot;: 12146,
+          &quot;scenes_expected&quot;: 12146,
+          &quot;full_dataset&quot;: true,
+          &quot;protocol&quot;: &quot;canonical full-reference NAVSIM V1; executed eight0.5s poses; forty0.1s tracking; all requested scenes retained&quot;,
+          &quot;metrics100&quot;: {
+            &quot;no_at_fault_collisions&quot;: 99.18491684505187,
+            &quot;drivable_area_compliance&quot;: 98.30396838465339,
+            &quot;ego_progress&quot;: 88.82726257853813,
+            &quot;time_to_collision_within_bound&quot;: 96.17157912069817,
+            &quot;comfort&quot;: 99.97530051045612,
+            &quot;driving_direction_compliance&quot;: 94.65667709534003,
+            &quot;score&quot;: 92.64920719671973
+          }
+        },
+        &quot;navtest_v2&quot;: {
+          &quot;status&quot;: &quot;passed&quot;,
+          &quot;queue_state&quot;: &quot;complete&quot;,
+          &quot;result_file&quot;: &quot;/mnt/project/DriveVLA-M0/artifacts/qwen_drive_64_wta_20261128/formal_Alpamayo2Edge_fixedG2k_Sregret03_hardPair05_oneEpoch_full103288_20261130/evaluations/step_006228/navtest_v2/VALIDATION.json&quot;,
+          &quot;scenes_valid&quot;: 12146,
+          &quot;scenes_expected&quot;: 12146,
+          &quot;full_dataset&quot;: true,
+          &quot;protocol&quot;: &quot;official NAVSIM V2 one-stage EPDMS; reactive policy; human filter; official adjacent EC helpers; no two-stage PCL&quot;,
+          &quot;metrics100&quot;: {
+            &quot;no_at_fault_collisions&quot;: 97.36950436357648,
+            &quot;drivable_area_compliance&quot;: 98.30396838465339,
+            &quot;driving_direction_compliance&quot;: 97.07722707064053,
+            &quot;traffic_light_compliance&quot;: 99.39074592458422,
+            &quot;ego_progress&quot;: 91.7037132699308,
+            &quot;time_to_collision_within_bound&quot;: 97.42301992425489,
+            &quot;lane_keeping&quot;: 89.75794500246995,
+            &quot;history_comfort&quot;: 97.39832043471101,
+            &quot;two_frame_extended_comfort&quot;: 45.21912350597609,
+            &quot;score&quot;: 83.15812017793701
+          }
+        },
+        &quot;navhard&quot;: {
+          &quot;status&quot;: &quot;passed&quot;,
+          &quot;queue_state&quot;: &quot;complete&quot;,
+          &quot;result_file&quot;: &quot;/mnt/project/DriveVLA-M0/artifacts/qwen_drive_64_wta_20261128/formal_Alpamayo2Edge_fixedG2k_Sregret03_hardPair05_oneEpoch_full103288_20261130/evaluations/step_006228/navhard/VALIDATION.json&quot;,
+          &quot;scenes_valid&quot;: 5912,
+          &quot;scenes_expected&quot;: 5912,
+          &quot;full_dataset&quot;: true,
+          &quot;protocol&quot;: &quot;unchanged official NavHard two-stage reactive EPDMS and SceneAggregator; groupwise weighted stage2 multiplied with its corresponding stage1 before averaging&quot;,
+          &quot;metrics100&quot;: {
+            &quot;extended_pdm_score_stage_one&quot;: 72.4448863349917,
+            &quot;extended_pdm_score_stage_two&quot;: 47.06551735044642,
+            &quot;extended_pdm_score_combined&quot;: 34.43082811471639
+          },
+          &quot;stage_one_scenes&quot;: 450,
+          &quot;stage_two_scenes&quot;: 5462
+        },
+        &quot;navsafe&quot;: {
+          &quot;status&quot;: &quot;passed&quot;,
+          &quot;queue_state&quot;: &quot;complete&quot;,
+          &quot;result_file&quot;: &quot;/mnt/project/DriveVLA-M0/artifacts/qwen_drive_64_wta_20261128/formal_Alpamayo2Edge_fixedG2k_Sregret03_hardPair05_oneEpoch_full103288_20261130/evaluations/step_006228/navsafe/VALIDATION.json&quot;,
+          &quot;scenes_valid&quot;: 280,
+          &quot;scenes_expected&quot;: 280,
+          &quot;full_dataset&quot;: true,
+          &quot;protocol&quot;: &quot;official NavSafe benchmark; auto edits; native NuRec; seed0; replan5frames at10Hz; official scored/excluded accounting&quot;,
+          &quot;metrics100&quot;: {
+            &quot;driving_score&quot;: 71.93312857142858,
+            &quot;success_rate&quot;: 56.42857142857143,
+            &quot;comfort&quot;: 85.77749103942652
+          },
+          &quot;scored&quot;: 280,
+          &quot;excluded&quot;: 0
+        },
+        &quot;hugsim&quot;: {
+          &quot;status&quot;: &quot;passed&quot;,
+          &quot;queue_state&quot;: &quot;complete&quot;,
+          &quot;result_file&quot;: &quot;/mnt/project/DriveVLA-M0/artifacts/qwen_drive_64_wta_20261128/formal_Alpamayo2Edge_fixedG2k_Sregret03_hardPair05_oneEpoch_full103288_20261130/evaluations/step_006228/hugsim/VALIDATION.json&quot;,
+          &quot;scenes_valid&quot;: 436,
+          &quot;scenes_expected&quot;: 436,
+          &quot;full_dataset&quot;: true,
+          &quot;protocol&quot;: &quot;compat436_with_fixed416_subset&quot;,
+          &quot;metrics100&quot;: {
+            &quot;nc&quot;: 72.35236983629615,
+            &quot;dac&quot;: 90.96968379357,
+            &quot;ttc&quot;: 65.77001508447255,
+            &quot;c&quot;: 69.7282411149157,
+            &quot;pdms&quot;: 56.71297018949279,
+            &quot;rc&quot;: 46.01792932787624,
+            &quot;hdscore&quot;: 34.87835952017394
+          },
+          &quot;fixed416_metrics100&quot;: {
+            &quot;nc&quot;: 71.5354652090813,
+            &quot;dac&quot;: 90.55645634062557,
+            &quot;ttc&quot;: 65.10911328272402,
+            &quot;c&quot;: 69.09853963643435,
+            &quot;pdms&quot;: 55.726085367063845,
+            &quot;rc&quot;: 44.10424333063826,
+            &quot;hdscore&quot;: 33.29248440176266
+          }
+        }
+      },
+      &quot;scorer_candidate_supervision&quot;: &quot;all64_PDMS&quot;
+    },
+    {
+      &quot;model&quot;: &quot;Qwen-E&quot;,
+      &quot;variant&quot;: &quot;formal_fixedG65_E_query4096_fullCoverage_S1k_full103288_20261201&quot;,
+      &quot;step&quot;: 104500,
+      &quot;benchmarks&quot;: {
+        &quot;navtest_v1&quot;: {
+          &quot;status&quot;: &quot;passed&quot;,
+          &quot;queue_state&quot;: &quot;complete&quot;,
+          &quot;result_file&quot;: &quot;/mnt/project/DriveVLA-M0/artifacts/qwen_drive_64_wta_20261128/formal_fixedG65_E_query4096_fullCoverage_S1k_full103288_20261201/evaluations/step_104500/navtest_v1/VALIDATION.json&quot;,
+          &quot;scenes_valid&quot;: 12146,
+          &quot;scenes_expected&quot;: 12146,
+          &quot;full_dataset&quot;: true,
+          &quot;protocol&quot;: &quot;canonical full-reference NAVSIM V1; executed eight0.5s poses; forty0.1s tracking; all requested scenes retained&quot;,
+          &quot;metrics100&quot;: {
+            &quot;no_at_fault_collisions&quot;: 98.30808496624404,
+            &quot;drivable_area_compliance&quot;: 97.91700971513255,
+            &quot;ego_progress&quot;: 84.12493990569239,
+            &quot;time_to_collision_within_bound&quot;: 93.20764037543225,
+            &quot;comfort&quot;: 99.97530051045612,
+            &quot;driving_direction_compliance&quot;: 97.77292935945991,
+            &quot;score&quot;: 89.07096325918185
+          }
+        },
+        &quot;navtest_v2&quot;: {
+          &quot;status&quot;: &quot;passed&quot;,
+          &quot;queue_state&quot;: &quot;complete&quot;,
+          &quot;result_file&quot;: &quot;/mnt/project/DriveVLA-M0/artifacts/qwen_drive_64_wta_20261128/formal_fixedG65_E_query4096_fullCoverage_S1k_full103288_20261201/evaluations/step_104500/navtest_v2/VALIDATION.json&quot;,
+          &quot;scenes_valid&quot;: 12146,
+          &quot;scenes_expected&quot;: 12146,
+          &quot;full_dataset&quot;: true,
+          &quot;protocol&quot;: &quot;official NAVSIM V2 one-stage EPDMS; reactive policy; human filter; official adjacent EC helpers; no two-stage PCL&quot;,
+          &quot;metrics100&quot;: {
+            &quot;no_at_fault_collisions&quot;: 98.48098139305121,
+            &quot;drivable_area_compliance&quot;: 97.91700971513255,
+            &quot;driving_direction_compliance&quot;: 99.46484439321588,
+            &quot;traffic_light_compliance&quot;: 99.72830561501729,
+            &quot;ego_progress&quot;: 88.65234920387776,
+            &quot;time_to_collision_within_bound&quot;: 98.36160052692244,
+            &quot;lane_keeping&quot;: 93.89099291947967,
+            &quot;history_comfort&quot;: 98.18870410011526,
+            &quot;two_frame_extended_comfort&quot;: 78.70517928286851,
+            &quot;score&quot;: 89.03577675159238
+          }
+        },
+        &quot;navhard&quot;: {
+          &quot;status&quot;: &quot;not_requested&quot;,
+          &quot;queue_state&quot;: null,
+          &quot;result_file&quot;: null
+        },
+        &quot;navsafe&quot;: {
+          &quot;status&quot;: &quot;not_requested&quot;,
+          &quot;queue_state&quot;: null,
+          &quot;result_file&quot;: null
+        },
+        &quot;hugsim&quot;: {
+          &quot;status&quot;: &quot;not_requested&quot;,
+          &quot;queue_state&quot;: null,
+          &quot;result_file&quot;: null
+        }
+      },
+      &quot;scorer_candidate_supervision&quot;: &quot;historical_sparse_V2&quot;
+    },
+    {
+      &quot;model&quot;: &quot;Alpamayo-E&quot;,
+      &quot;variant&quot;: &quot;formal_Alpamayo2Edge_E_strongP7228_fullCoverage_single2_S2k_full103288_20261201&quot;,
+      &quot;step&quot;: 9228,
+      &quot;benchmarks&quot;: {
+        &quot;navtest_v1&quot;: {
+          &quot;status&quot;: &quot;passed&quot;,
+          &quot;queue_state&quot;: &quot;complete&quot;,
+          &quot;result_file&quot;: &quot;/mnt/project/DriveVLA-M0/artifacts/qwen_drive_64_wta_20261128/formal_Alpamayo2Edge_E_strongP7228_fullCoverage_single2_S2k_full103288_20261201/evaluations/step_009228/navtest_v1/VALIDATION.json&quot;,
+          &quot;scenes_valid&quot;: 12146,
+          &quot;scenes_expected&quot;: 12146,
+          &quot;full_dataset&quot;: true,
+          &quot;protocol&quot;: &quot;canonical full-reference NAVSIM V1; executed eight0.5s poses; forty0.1s tracking; all requested scenes retained&quot;,
+          &quot;metrics100&quot;: {
+            &quot;no_at_fault_collisions&quot;: 98.25045282397498,
+            &quot;drivable_area_compliance&quot;: 98.22163675284045,
+            &quot;ego_progress&quot;: 83.71709640567713,
+            &quot;time_to_collision_within_bound&quot;: 92.417256710028,
+            &quot;comfort&quot;: 99.97530051045612,
+            &quot;driving_direction_compliance&quot;: 97.60003293265272,
+            &quot;score&quot;: 88.74911810657629
+          }
+        },
+        &quot;navtest_v2&quot;: {
+          &quot;status&quot;: &quot;passed&quot;,
+          &quot;queue_state&quot;: &quot;complete&quot;,
+          &quot;result_file&quot;: &quot;/mnt/project/DriveVLA-M0/artifacts/qwen_drive_64_wta_20261128/formal_Alpamayo2Edge_E_strongP7228_fullCoverage_single2_S2k_full103288_20261201/evaluations/step_009228/navtest_v2/VALIDATION.json&quot;,
+          &quot;scenes_valid&quot;: 12146,
+          &quot;scenes_expected&quot;: 12146,
+          &quot;full_dataset&quot;: true,
+          &quot;protocol&quot;: &quot;official NAVSIM V2 one-stage EPDMS; reactive policy; human filter; official adjacent EC helpers; no two-stage PCL&quot;,
+          &quot;metrics100&quot;: {
+            &quot;no_at_fault_collisions&quot;: 97.96640869422032,
+            &quot;drivable_area_compliance&quot;: 98.22163675284045,
+            &quot;driving_direction_compliance&quot;: 99.47307755639717,
+            &quot;traffic_light_compliance&quot;: 99.65420714638564,
+            &quot;ego_progress&quot;: 87.8915517165569,
+            &quot;time_to_collision_within_bound&quot;: 98.05697348921456,
+            &quot;lane_keeping&quot;: 93.17470772270707,
+            &quot;history_comfort&quot;: 98.27103573192821,
+            &quot;two_frame_extended_comfort&quot;: 73.57569721115537,
+            &quot;score&quot;: 87.91266866689172
+          }
+        },
+        &quot;navhard&quot;: {
+          &quot;status&quot;: &quot;unfinished&quot;,
+          &quot;queue_state&quot;: &quot;pending&quot;,
+          &quot;result_file&quot;: null
+        },
+        &quot;navsafe&quot;: {
+          &quot;status&quot;: &quot;unfinished&quot;,
+          &quot;queue_state&quot;: &quot;pending&quot;,
+          &quot;result_file&quot;: null
+        },
+        &quot;hugsim&quot;: {
+          &quot;status&quot;: &quot;unfinished&quot;,
+          &quot;queue_state&quot;: &quot;pending&quot;,
+          &quot;result_file&quot;: null
+        }
+      },
+      &quot;scorer_candidate_supervision&quot;: &quot;historical_sparse_V2&quot;
+    }
+  ],
+  &quot;training_population&quot;: 103288,
+  &quot;parameter_averaging&quot;: false,
+  &quot;EPDMS_existing_models_have_sparse_candidate_labels&quot;: true,
+  &quot;EPDMS_candidate_supervision_by_model&quot;: {
+    &quot;Qwen-E&quot;: &quot;historical_sparse_V2&quot;,
+    &quot;Alpamayo-E&quot;: &quot;historical_sparse_V2&quot;
+  }
+}</pre></details><details><summary>匹配对照证据及其适用范围</summary><pre>{
+  &quot;observed_unix&quot;: 1796097771.9802575,
+  &quot;results&quot;: [
+    {
+      &quot;change&quot;: &quot;Qwen视觉语义融合&quot;,
+      &quot;benchmark&quot;: &quot;navtest_v1&quot;,
+      &quot;before&quot;: 90.69630475555074,
+      &quot;after&quot;: 91.23658436533815,
+      &quot;delta_points&quot;: 0.5402796097874045,
+      &quot;relative_improvement_percent&quot;: 0.5957018990394299,
+      &quot;scenes&quot;: 12146,
+      &quot;logs&quot;: 136,
+      &quot;paired_log_CI95&quot;: [
+        0.020796004126159073,
+        1.0616437237128546
+      ],
+      &quot;resolved_positive&quot;: true,
+      &quot;baseline_result&quot;: &quot;/mnt/project/DriveVLA-M0/artifacts/qwen_drive_64_wta_20261128/formal_G060000_S40000_B32_fp32_full103288_100k_20261129/evaluations/step_100000/navtest_v1/VALIDATION.json&quot;,
+      &quot;new_result&quot;: &quot;/mnt/project/DriveVLA-M0/artifacts/qwen_drive_64_wta_20261128/formal_G060000_S40000_B32_pureVisionFusion_fp32_full103288_100k_20261129/evaluations/step_100000/navtest_v1/VALIDATION.json&quot;,
+      &quot;single_seed&quot;: true,
+      &quot;more_updates_in_new_model&quot;: false
+    },
+    {
+      &quot;change&quot;: &quot;Qwen选择性几何监督联合G/S&quot;,
+      &quot;benchmark&quot;: &quot;navtest_v1&quot;,
+      &quot;before&quot;: 91.42683255456421,
+      &quot;after&quot;: 91.96808632861871,
+      &quot;delta_points&quot;: 0.5412537740544963,
+      &quot;relative_improvement_percent&quot;: 0.5920075747253651,
+      &quot;scenes&quot;: 12146,
+      &quot;logs&quot;: 136,
+      &quot;paired_log_CI95&quot;: [
+        0.2160619497219826,
+        0.8766931672028232
+      ],
+      &quot;resolved_positive&quot;: true,
+      &quot;baseline_result&quot;: &quot;/mnt/project/DriveVLA-M0/artifacts/qwen_drive_64_wta_20261128/formal_G060000_S35000_joint5000_joint_visual_control_full103288_100k_20261129/evaluations/step_100000/navtest_v1/VALIDATION.json&quot;,
+      &quot;new_result&quot;: &quot;/mnt/project/DriveVLA-M0/artifacts/qwen_drive_64_wta_20261128/formal_G060000_S35000_joint5000_joint_visual_selectiveGeom005_full103288_100k_20261129/evaluations/step_100000/navtest_v1/VALIDATION.json&quot;,
+      &quot;single_seed&quot;: true,
+      &quot;more_updates_in_new_model&quot;: false
+    },
+    {
+      &quot;change&quot;: &quot;Qwen固定G后追加scorer训练&quot;,
+      &quot;benchmark&quot;: &quot;navtest_v1&quot;,
+      &quot;before&quot;: 91.98049619061919,
+      &quot;after&quot;: 92.1823780080086,
+      &quot;delta_points&quot;: 0.20188181738940614,
+      &quot;relative_improvement_percent&quot;: 0.2194832880342686,
+      &quot;scenes&quot;: 12146,
+      &quot;logs&quot;: 136,
+      &quot;paired_log_CI95&quot;: [
+        -0.019930880563574598,
+        0.4467026669399262
+      ],
+      &quot;resolved_positive&quot;: false,
+      &quot;baseline_result&quot;: &quot;/mnt/project/DriveVLA-M0/artifacts/qwen_drive_64_wta_20261128/formal_G060000_S35000_joint5000_selectiveGeom005_sourceHQretain1_full103288_100k_20261130/evaluations/step_100000/navtest_v1/VALIDATION.json&quot;,
+      &quot;new_result&quot;: &quot;/mnt/project/DriveVLA-M0/artifacts/qwen_drive_64_wta_20261128/formal_fixedG100k_full103288_scorer2k_regret03_20261130/evaluations/step_101000/navtest_v1/VALIDATION.json&quot;,
+      &quot;single_seed&quot;: true,
+      &quot;more_updates_in_new_model&quot;: true
+    },
+    {
+      &quot;change&quot;: &quot;Alpamayo监督选择regret03&quot;,
+      &quot;benchmark&quot;: &quot;navtest_v1&quot;,
+      &quot;before&quot;: 90.13366453475243,
+      &quot;after&quot;: 91.07430399248877,
+      &quot;delta_points&quot;: 0.9406394577363386,
+      &quot;relative_improvement_percent&quot;: 1.043605031029955,
+      &quot;scenes&quot;: 12146,
+      &quot;logs&quot;: 136,
+      &quot;paired_log_CI95&quot;: [
+        0.6495924534733765,
+        1.2399387392215626
+      ],
+      &quot;resolved_positive&quot;: true,
+      &quot;baseline_result&quot;: &quot;/mnt/project/DriveVLA-M0/artifacts/qwen_drive_64_wta_20261128/formal_Alpamayo2Edge_fixedG2k_S1k_regret00_full103288_20261130/evaluations/step_003000/navtest_v1/VALIDATION.json&quot;,
+      &quot;new_result&quot;: &quot;/mnt/project/DriveVLA-M0/artifacts/qwen_drive_64_wta_20261128/formal_Alpamayo2Edge_fixedG2k_S1k_regret03_full103288_20261130/evaluations/step_003000/navtest_v1/VALIDATION.json&quot;,
+      &quot;single_seed&quot;: true,
+      &quot;more_updates_in_new_model&quot;: false
+    }
+  ],
+  &quot;method&quot;: &quot;3000 paired recording-log block-bootstrap draws; single seed; changes are not additive&quot;,
+  &quot;token_log_metadata_source&quot;: &quot;/mnt/project/DriveVLA-M0/artifacts/qwen_drive_64_wta_20261128/formal_fixedG100k_full103288_scorer2k_regret03_20261130/evaluations/step_101000/navtest_v2/scenes.csv&quot;
+}</pre></details></html>
